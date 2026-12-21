@@ -264,6 +264,7 @@ class CameraCaptureService : LifecycleService() {
             alarm = appGraph.intrusionAlarm,
             notifier = appGraph.intrusionNotifier,
             mqtt = appGraph.mqttSyncRepository,
+            onIntruder = { jpeg, score -> serviceScope.launch { appGraph.roomAlerts.sendIntruder(jpeg, score) } },
         ).also { it.start() }
         serviceScope.launch { appGraph.securityEventStore.applyRetention(activeId = null) }
     }

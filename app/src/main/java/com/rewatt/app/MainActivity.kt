@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity() {
             perceptionStateHolder = graph.perceptionStateHolder,
             lightsController = graph.lightsController,
             telegram = graph.telegramAlerter,
-            liveHeadcount = graph.liveHeadcount,
+            roomAlerts = graph.roomAlerts,
         )
     }
 

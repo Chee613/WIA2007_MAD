@@ -9,6 +9,7 @@ import com.rewatt.app.data.WeatherRepository
 import com.rewatt.app.energy.EnergyStateHolder
 import com.rewatt.app.energy.LightsController
 import com.rewatt.app.energy.TelegramAlerter
+import com.rewatt.app.energy.RoomAlerts
 import com.rewatt.app.perception.LiveHeadcount
 import com.rewatt.app.perception.LivePreviewHub
 import com.rewatt.app.perception.PerceptionStateHolder
@@ -79,6 +80,11 @@ class AppGraph(context: Context) {
     /** Sends energy-waste alerts to the facility worker on Telegram. */
     val telegramAlerter: TelegramAlerter by lazy {
         TelegramAlerter(appContext)
+    }
+
+    /** Formatted room alerts (energy waste, intruder, test) to every Telegram subscriber. */
+    val roomAlerts: RoomAlerts by lazy {
+        RoomAlerts(telegramAlerter, lightsController, perceptionStateHolder, securityStateHolder, mqttSyncRepository, liveHeadcount)
     }
 
     // ── CCTV (security camera) ──

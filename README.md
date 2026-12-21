@@ -95,9 +95,11 @@ On macOS or Linux, use `sh ./gradlew`. Android Studio creates the ignored `local
 ## Worker alerts (Telegram)
 
 1. In Telegram, create a bot with **@BotFather** and copy its token.
-2. From the worker's Telegram (or a staff group with the bot added), send the bot any message.
-3. In the app, open **Settings → Worker alerts**, paste the token, tap **Find chat**, then **Save**.
-4. Tap **Test alert** to check. On the ENERGY tab, **Alerts** turns room alerts on or off.
+2. In the app, open **Settings → Worker alerts**, paste the token and tap **Save token**.
+3. Share the bot link shown there with every worker; each one opens it and taps **Start** (a staff group with the bot added works too). Sending `/stop` unsubscribes.
+4. Tap **Send test alert to everyone** to check. On the ENERGY tab, **Alerts** turns room alerts on or off.
+
+Every alert goes to all subscribers. The app checks the bot for new subscribers every minute and before each alert.
 
 An alert is sent when the camera sees the lights on and nobody in the room for 5 s, followed by a 10 s countdown (short timings for the demo; change `EMPTY_MS` and `COUNTDOWN_MS` in `LightsController`). One alert is sent per empty spell.
 

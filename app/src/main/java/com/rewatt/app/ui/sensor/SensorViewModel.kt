@@ -10,11 +10,9 @@ import com.rewatt.app.data.MqttState
 import com.rewatt.app.data.MqttSyncRepository
 import com.rewatt.app.data.SensorDashboardState
 import com.rewatt.app.data.TelemetryRepository
-import com.rewatt.app.energy.AlertResult
 import com.rewatt.app.energy.LightsController
+import com.rewatt.app.energy.RoomAlerts
 import com.rewatt.app.energy.TelegramAlerter
-import com.rewatt.app.energy.WasteAlert
-import com.rewatt.app.perception.LiveHeadcount
 import com.rewatt.app.perception.PerceptionStateHolder
 import com.rewatt.app.perception.PerceptionUiState
 import com.rewatt.app.usb.UsbConnectionStatus
@@ -49,7 +47,7 @@ class SensorViewModel(
     val perceptionStateHolder: PerceptionStateHolder,
     private val lightsController: LightsController,
     private val telegram: TelegramAlerter,
-    private val liveHeadcount: LiveHeadcount,
+    private val roomAlerts: RoomAlerts,
 ) : ViewModel() {
 
     private val nowMillisFlow = MutableStateFlow(System.currentTimeMillis())
@@ -85,7 +83,14 @@ class SensorViewModel(
                 .filterNotNull()
                 .filter { it.seq > alreadySeen }
                 .distinctUntilChanged()
-                .collect { sendAlert(it) }
+                .collect { roomAlerts.send(it) }
+        }
+        // New subscribers (workers who tapped Start in the bot) join about once a minute.
+        viewModelScope.launch {
+            while (true) {
+                telegram.refreshSubscribers()
+                delay(SUBSCRIBER_REFRESH_MS)
+            }
         }
         // Ticker loop: update time every second, step the lights (worker alerts) and emit the MQTT 1 Hz payload
         viewModelScope.launch {
@@ -160,25 +165,11 @@ class SensorViewModel(
         mqttRepository.publishTelemetryJson(json.toString(), state.roomId)
     }
 
-    private suspend fun sendAlert(alert: WasteAlert) {
-        val room = mqttRepository.roomId.ifBlank { "Room1" }
-        val clock = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-        val text = if (alert.test) {
-            "\u2705 reWatt test alert from $room.\nAlerts to this chat are working."
-        } else {
-            val since = alert.emptySinceMillis?.let { " since ${clock.format(java.util.Date(it))}" }.orEmpty()
-            "\u26A0\uFE0F Energy alert: $room\nThe lights are ON but nobody is in the room$since.\nPlease switch off the lights and air-conditioning."
-        }
-        val result = telegram.send(text, liveHeadcount.latestJpeg)
-        lightsController.alertFinished(
-            AlertResult(
-                atMillis = System.currentTimeMillis(),
-                sent = result.isSuccess,
-                message = result.exceptionOrNull()?.message ?: "Worker alerted",
-            ),
-        )
-    }
 }
+
+
+/** How often the bot is checked for workers who subscribed or left. */
+private const val SUBSCRIBER_REFRESH_MS = 60_000L
 
 class SensorViewModelFactory(
     private val appContext: Context,
@@ -187,10 +178,10 @@ class SensorViewModelFactory(
     private val perceptionStateHolder: PerceptionStateHolder,
     private val lightsController: LightsController,
     private val telegram: TelegramAlerter,
-    private val liveHeadcount: LiveHeadcount,
+    private val roomAlerts: RoomAlerts,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        return SensorViewModel(appContext, telemetryRepository, mqttRepository, perceptionStateHolder, lightsController, telegram, liveHeadcount) as T
+        return SensorViewModel(appContext, telemetryRepository, mqttRepository, perceptionStateHolder, lightsController, telegram, roomAlerts) as T
     }
 }

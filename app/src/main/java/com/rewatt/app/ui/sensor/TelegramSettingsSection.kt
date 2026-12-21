@@ -1,7 +1,9 @@
 package com.rewatt.app.ui.sensor
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,16 +12,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
@@ -43,16 +50,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rewatt.app.energy.LightsController
 import com.rewatt.app.energy.TelegramAlerter
-import com.rewatt.app.energy.TelegramConfig
+import com.rewatt.app.energy.TelegramChat
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
@@ -63,27 +74,37 @@ private val Ok = Color(0xFF15803D)
 private val Bad = Color(0xFFB91C1C)
 
 /**
- * Settings → Worker alerts (Telegram): the bot and the chat that get an alert when a room stays empty
- * with the lights on. Short steps, then the token and chat ID, then Save and a test alert.
+ * Settings → Worker alerts (Telegram): one bot, any number of workers. Each worker opens the bot link
+ * and taps Start; every alert goes to all of them.
  */
 @Composable
 fun TelegramSettingsSection(alerter: TelegramAlerter, lights: LightsController) {
-    val saved by alerter.config.collectAsStateWithLifecycle()
+    val config by alerter.config.collectAsStateWithLifecycle()
     val lightsState by lights.state.collectAsStateWithLifecycle()
-    var token by remember { mutableStateOf(saved.botToken) }
-    var chatId by remember { mutableStateOf(saved.chatId) }
+    var token by remember { mutableStateOf(config.botToken) }
     var showToken by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // text, isError
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = Color.White,
         unfocusedContainerColor = Color.White,
     )
+    val refresh: () -> Unit = {
+        busy = true
+        scope.launch {
+            alerter.refreshSubscribers()
+                .onSuccess { joined -> note = (if (joined == 0) "No new subscribers." else "$joined new subscriber(s).") to false }
+                .onFailure { note = (it.message ?: "Couldn't reach Telegram.") to true }
+            busy = false
+        }
+    }
 
     Column {
         Text("Worker alerts (Telegram)", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Text("Alert the facility worker when a room is empty with the lights on.", fontSize = 13.sp, color = Muted)
+        Text("Every subscribed worker is alerted when a room is empty with the lights on.", fontSize = 13.sp, color = Muted)
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -92,9 +113,9 @@ fun TelegramSettingsSection(alerter: TelegramAlerter, lights: LightsController) 
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Set-up steps: one idea per line, each with an icon.
-            SetupStep(Icons.Outlined.SmartToy, "Create a bot with @BotFather and copy its token.")
-            SetupStep(Icons.Outlined.Chat, "From the worker's Telegram, send the bot any message.")
-            SetupStep(Icons.Outlined.Search, "Tap Find chat, then Save.")
+            SetupStep(Icons.Outlined.SmartToy, "Create a bot with @BotFather and paste its token.")
+            SetupStep(Icons.Outlined.Share, "Share the bot link with every worker.")
+            SetupStep(Icons.Outlined.TouchApp, "Each worker opens it and taps Start.")
 
             Text("BOT TOKEN", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF374151))
             OutlinedTextField(
@@ -109,7 +130,7 @@ fun TelegramSettingsSection(alerter: TelegramAlerter, lights: LightsController) 
                         )
                     }
                 },
-                placeholder = { Text("123456:ABC-DEF…") },
+                placeholder = { Text("Paste the token from @BotFather") },
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 singleLine = true,
@@ -117,74 +138,110 @@ fun TelegramSettingsSection(alerter: TelegramAlerter, lights: LightsController) 
                 shape = RoundedCornerShape(14.dp),
                 colors = fieldColors,
             )
+            Button(
+                onClick = {
+                    alerter.saveToken(token)
+                    refresh()
+                },
+                enabled = !busy && token.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF27272A)),
+            ) { Text("Save token", fontWeight = FontWeight.Bold) }
 
-            Text("CHAT ID", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF374151))
+            // The link workers open to subscribe, with copy and share.
+            config.botLink?.let { link ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White)
+                        .padding(start = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(link, modifier = Modifier.weight(1f), fontSize = 14.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IconButton(onClick = {
+                        clipboard.setText(AnnotatedString(link))
+                        note = "Link copied." to false
+                    }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy bot link") }
+                    IconButton(onClick = {
+                        val send = Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, "Get reWatt energy alerts: open $link and tap Start.")
+                        context.startActivity(Intent.createChooser(send, "Share bot link"))
+                    }) { Icon(Icons.Outlined.Share, contentDescription = "Share bot link") }
+                }
+            }
+
+            // Subscribers.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = chatId,
-                    onValueChange = { chatId = it; note = null },
-                    leadingIcon = { Icon(Icons.Outlined.Chat, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = fieldColors,
-                )
+                Icon(Icons.Outlined.Group, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(
-                    onClick = {
-                        busy = true
-                        scope.launch {
-                            alerter.findLatestChat(token)
-                                .onSuccess { (id, name) ->
-                                    chatId = id
-                                    note = "Found: $name" to false
-                                }
-                                .onFailure { note = (it.message ?: "Couldn't find a chat.") to true }
-                            busy = false
-                        }
-                    },
-                    enabled = !busy && token.isNotBlank(),
-                    shape = RoundedCornerShape(14.dp),
-                ) { Text("Find chat") }
+                Text(
+                    "SUBSCRIBERS (${config.subscribers.size})",
+                    modifier = Modifier.weight(1f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF374151),
+                )
+                IconButton(onClick = refresh, enabled = !busy && config.botToken.isNotBlank()) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Check for new subscribers")
+                }
+            }
+            if (config.subscribers.isEmpty()) {
+                Text("Nobody yet. Workers appear here after they tap Start.", fontSize = 13.sp, color = Muted)
+            } else {
+                config.subscribers.forEach { chat -> SubscriberRow(chat, onRemove = { alerter.removeSubscriber(chat.id) }) }
             }
 
             note?.let { (text, isError) -> NoteLine(text, isError) }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        alerter.save(TelegramConfig(token, chatId))
-                        note = "Saved." to false
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF27272A)),
-                ) { Text("Save", fontWeight = FontWeight.Bold) }
-                OutlinedButton(
-                    onClick = {
-                        alerter.save(TelegramConfig(token, chatId))
-                        note = null
-                        lights.requestTestAlert()
-                    },
-                    enabled = !busy && token.isNotBlank() && chatId.isNotBlank(),
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Test alert")
-                }
+            OutlinedButton(
+                onClick = {
+                    note = null
+                    lights.requestTestAlert()
+                },
+                enabled = !busy && config.ready,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Send test alert to everyone")
             }
 
             // The last alert, from the room or the Test button.
             lightsState.lastAlertResult?.let { result ->
                 val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(result.atMillis))
                 NoteLine(
-                    if (result.sent) "Last alert sent at $time." else "Last alert failed at $time: ${result.message}",
+                    if (result.sent) "Last alert at $time: ${result.message.lowercase()}." else "Last alert failed at $time: ${result.message}",
                     isError = !result.sent,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SubscriberRow(chat: TelegramChat, onRemove: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White)
+            .padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF229ED9)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(chat.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(chat.name, modifier = Modifier.weight(1f), fontSize = 14.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Outlined.Close, contentDescription = "Remove ${chat.name}", tint = Muted)
         }
     }
 }

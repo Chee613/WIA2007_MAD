@@ -61,6 +61,8 @@ class IntrusionMonitor(
     private val alarm: IntrusionAlarm,
     private val notifier: IntrusionNotifier,
     private val mqtt: MqttSyncRepository,
+    /** The alarm rang for a stranger: the annotated photo (JPEG) and the best match score, for Telegram. */
+    private val onIntruder: (photoJpeg: ByteArray, matchScore: Float?) -> Unit = { _, _ -> },
 ) {
     private val appContext = context.applicationContext
     private val powerManager = appContext.getSystemService(PowerManager::class.java)
@@ -639,6 +641,7 @@ class IntrusionMonitor(
             small.compress(Bitmap.CompressFormat.JPEG, 70, out)
             if (small !== annotated) small.recycle()
         }.toByteArray()
+        onIntruder(jpeg, unknown.similarity)
         val faceList = JSONArray()
         faces.forEach { face ->
             faceList.put(
