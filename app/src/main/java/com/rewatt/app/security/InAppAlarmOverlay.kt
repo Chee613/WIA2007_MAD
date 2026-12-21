@@ -57,7 +57,7 @@ import java.util.Locale
 private val AlarmRed = Color(0xFFDC2626)
 
 /**
- * In-app alarm effect (fire or intruder) while the app is open — no full-screen page, so the live
+ * In-app intruder alarm effect while the app is open — no full-screen page, so the live
  * preview stays visible: a pulsing red glow around the screen edges plus a compact alert card at
  * the top (pulsing warning triangle, heading, one detail line, DISMISS). Touches pass through to
  * the app; it follows the app's current orientation. Replaces the separate [IntrusionAlertActivity]
@@ -67,26 +67,8 @@ private val AlarmRed = Color(0xFFDC2626)
 fun InAppAlarmOverlay(graph: AppGraph) {
     val context = LocalContext.current
     val security by graph.securityStateHolder.state.collectAsStateWithLifecycle()
-    val fire by graph.fireMonitor.alarm.state.collectAsStateWithLifecycle()
 
     when {
-        fire.active -> {
-            val time = remember(fire.atMillis) { realDateTimeOf(fire.atMillis) }
-            AlarmEffect(
-                heading = stringResource(R.string.fire_alert_heading),
-                detail = if (fire.test) {
-                    stringResource(R.string.fire_alert_test, time)
-                } else {
-                    stringResource(
-                        R.string.fire_alert_detail,
-                        time,
-                        fire.vocIndex?.toString() ?: "--",
-                        fire.noxIndex?.toString() ?: "--",
-                    )
-                },
-                onDismiss = { graph.fireMonitor.dismiss() },
-            )
-        }
         security.alarmActive -> {
             val time = remember(security.alarmEventId) { realDateTimeOf(null) }
             val score = security.alarmScore

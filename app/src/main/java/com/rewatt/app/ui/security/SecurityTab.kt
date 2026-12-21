@@ -34,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FaceRetouchingNatural
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -212,14 +211,13 @@ private fun ArmCard(
 /**
  * Settings → "Security & permissions": everything that used to clutter the SECURITY tab — the
  * permission/phone-setup fixes (re-checked whenever the user returns), FAMILY faces, the
- * match-strictness slider and the test tools (CCTV check, intruder alarm, fire alarm).
+ * match-strictness slider and the test tools (CCTV check, intruder alarm).
  */
 @Composable
 fun SecuritySettingsSection(
     viewModel: SecurityViewModel,
     onRequestMicrophone: () -> Unit,
     onRequestCamera: () -> Unit,
-    onTestFireAlarm: () -> Unit,
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -466,18 +464,6 @@ fun SecuritySettingsSection(
             Icon(Icons.Outlined.WarningAmber, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.sec_test_alarm), fontWeight = FontWeight.Bold)
-        }
-
-        // Fire alarm: full fire-alert path without the SGP41; no MQTT.
-        OutlinedButton(
-            onClick = onTestFireAlarm,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-        ) {
-            Icon(Icons.Outlined.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.settings_test_fire_alarm), fontWeight = FontWeight.Bold)
         }
     }
 

@@ -1,6 +1,5 @@
 package com.rewatt.app.data
 
-import com.rewatt.app.telemetry.GasReading
 import com.rewatt.app.telemetry.PacketFreshness
 import com.rewatt.app.telemetry.RadarTelemetry
 import com.rewatt.app.telemetry.TelemetryFreshness
@@ -10,13 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -40,30 +35,8 @@ class TelemetryRepository(
     private var lastUiEmitAtMillis = 0L
     private val validPacketCounter = java.util.concurrent.atomic.AtomicInteger(0)
 
-    // Optional SGP41 gas data. Every reading goes to the fire monitor (not throttled); the dashboard
-    // gets the latest one alongside the normal UI emission. Absent on modules without an SGP41.
-    private val mutableGasSamples = MutableSharedFlow<GasReading>(
-        extraBufferCapacity = 32,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-    val gasSamples: SharedFlow<GasReading> = mutableGasSamples.asSharedFlow()
-
-    @Volatile
-    private var latestGas: GasReading? = null
-
     suspend fun acceptRawPacket(rawPacket: String, capturedAtMillis: Long = System.currentTimeMillis()) {
-        val gas = UsbDataParser.parseGas(rawPacket, capturedAtMillis)
-        if (gas != null) {
-            latestGas = gas
-            mutableGasSamples.tryEmit(gas)
-        }
-
         val telemetry = UsbDataParser.parseTelemetry(rawPacket, capturedAtMillis)
-        if (telemetry == null && gas != null) {
-            // Plain-text gas-only line (VOC:x,NOX:y): valid data, not a malformed packet.
-            mutableState.update { it.copy(latestGas = gas) }
-            return
-        }
         if (telemetry == null) {
             mutableState.update { current ->
                 current.copy(
@@ -88,7 +61,6 @@ class TelemetryRepository(
                     lastValidPacketAtMillis = telemetry.capturedAtMillis,
                     validPacketCount = count,
                     lastMalformedPacket = null,
-                    latestGas = latestGas ?: current.latestGas,
                 )
             }
         }
@@ -134,8 +106,6 @@ data class SensorDashboardState(
     val connectionStatus: UsbConnectionStatus = UsbConnectionStatus.Disconnected,
     val connectionMessage: String = "USB service has not scanned yet.",
     val latestTelemetry: RadarTelemetry? = null,
-    /** Latest SGP41 reading, or null when the module has no gas sensor. */
-    val latestGas: GasReading? = null,
     val lastValidPacketAtMillis: Long? = null,
     val validPacketCount: Int = 0,
     val malformedPacketCount: Int = 0,

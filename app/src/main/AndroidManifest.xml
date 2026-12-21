@@ -85,17 +85,6 @@
             android:taskAffinity="com.rewatt.app.intrusion"
             android:theme="@style/Theme.ReWatt.Alert" />
 
-        <receiver
-            android:name=".safety.FireDismissReceiver"
-            android:exported="false" />
-
-        <receiver
-            android:name=".notify.ScheduledActionReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
     </application>
 
 </manifest>

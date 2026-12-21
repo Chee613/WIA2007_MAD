@@ -199,7 +199,6 @@ class CameraCaptureService : LifecycleService() {
             liveView = appGraph.livePreviewHub,
         ).also {
             it.attach(this)
-            appGraph.torchRouter.controller = it // fire strobe goes through CameraX while we hold the camera
         }
     }
 
@@ -387,7 +386,6 @@ class CameraCaptureService : LifecycleService() {
         energyMonitor?.stop()
         energyMonitor = null
         appGraph.intrusionAlarm.dismiss()
-        if (appGraph.torchRouter.controller === cameraController) appGraph.torchRouter.controller = null
         cameraController?.close()
         cameraController = null
         yoloDetector?.close()

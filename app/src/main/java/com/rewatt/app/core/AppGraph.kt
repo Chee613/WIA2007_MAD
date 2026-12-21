@@ -9,9 +9,6 @@ import com.rewatt.app.data.WeatherRepository
 import com.rewatt.app.energy.EnergyStateHolder
 import com.rewatt.app.perception.LivePreviewHub
 import com.rewatt.app.perception.PerceptionStateHolder
-import com.rewatt.app.safety.FireAlarm
-import com.rewatt.app.safety.FireMonitor
-import com.rewatt.app.safety.TorchRouter
 import com.rewatt.app.security.AlarmOutputs
 import com.rewatt.app.security.DeterrentVoice
 import com.rewatt.app.security.FaceRecognizer
@@ -94,24 +91,12 @@ class AppGraph(context: Context) {
         SecurityTestCheck(appContext, faceRecognizer, securitySettings, securityStateHolder)
     }
 
-    /** Siren / volume / vibration / strobe shared by the intruder and fire alarms. */
+    /** Siren / volume / vibration / strobe used by the intruder alarm. */
     val alarmOutputs: AlarmOutputs by lazy {
         AlarmOutputs(appContext)
     }
 
     val intrusionAlarm: IntrusionAlarm by lazy {
         IntrusionAlarm(securityStateHolder, intrusionNotifier, deterrentVoice, alarmOutputs)
-    }
-
-    // ── Fire (optional SGP41 gas sensor) ──
-    val torchRouter: TorchRouter by lazy {
-        TorchRouter(appContext)
-    }
-
-    val fireMonitor: FireMonitor by lazy {
-        FireMonitor(
-            telemetryRepository = telemetryRepository,
-            alarm = FireAlarm(alarmOutputs, intrusionNotifier, torchRouter, mqttSyncRepository),
-        )
     }
 }

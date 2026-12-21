@@ -12,7 +12,6 @@ import com.rewatt.app.data.SensorDashboardState
 import com.rewatt.app.data.TelemetryRepository
 import com.rewatt.app.perception.PerceptionStateHolder
 import com.rewatt.app.perception.PerceptionUiState
-import com.rewatt.app.telemetry.FireThreshold
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -135,13 +134,6 @@ class SensorViewModel(
             put("exposureEv", perception.exposureEv)
             put("radar", radarObj)
             put("batteryPercent", batteryPct)
-            // Optional SGP41 — only included when a recent reading exists, so existing consumers see no change.
-            state.sensorState.latestGas
-                ?.takeIf { now - it.capturedAtMillis <= FireThreshold.STALE_AFTER_MS }
-                ?.let { gas ->
-                    gas.vocIndex?.let { put("vocIndex", it) }
-                    gas.noxIndex?.let { put("noxIndex", it) }
-                }
         }
 
         mqttRepository.publishTelemetryJson(json.toString(), state.roomId)

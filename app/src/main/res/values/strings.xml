@@ -275,7 +275,7 @@
     <string name="sec_subtitle">Radar motion → person check → FAMILY face check.</string>
     <string name="sec_armed">ARMED</string>
     <string name="preview_module_missing_title">reWatt module not connected</string>
-    <string name="preview_module_missing_body">Plug the module into this phone to read temperature, humidity, motion and gas.</string>
+    <string name="preview_module_missing_body">Plug the module into this phone to read temperature, humidity and motion.</string>
     <string name="sec_disarmed">DISARMED</string>
     <string name="sec_arm_desc_disarmed">Arm it when the house is empty or at night.</string>
     <string name="sec_arm_hint_no_faces">Register at least one FAMILY face in Settings before arming.</string>
@@ -355,15 +355,8 @@
     <string name="setup_sec_phone_confirmed">Phone settings confirmed</string>
     <string name="setup_sec_next_tip">After setup, open the SECURITY tab to register FAMILY faces, then turn on Armed.</string>
     <string name="sec_calibration_line">C(s) = 1 / (1 + e^(−k(s − s0))) · s0 %1$s · k %2$s · FAMILY when C ≥ %3$s</string>
-    <string name="fire_channel">Fire alerts</string>
-    <string name="fire_alert_title">Fire alert</string>
-    <string name="fire_alert_text">Possible fire detected in %1$s</string>
-    <string name="fire_alert_heading">FIRE ALERT</string>
-    <string name="fire_alert_detail">%1$s · VOC Index %2$s · NOx Index %3$s</string>
-    <string name="fire_alert_test">%1$s · Test alarm</string>
     <string name="settings_security_header">Security &amp; permissions</string>
     <string name="settings_all_permissions_ok">All permissions allowed</string>
     <string name="settings_tests_header">Tests</string>
-    <string name="settings_test_fire_alarm">Test fire alarm</string>
 </resources>
 

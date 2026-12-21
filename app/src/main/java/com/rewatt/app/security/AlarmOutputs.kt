@@ -20,10 +20,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive as coroutineActive
 import kotlinx.coroutines.launch
 
-enum class AlarmReason { INTRUDER, FIRE }
+enum class AlarmReason { INTRUDER }
 
 /**
- * Physical alarm outputs shared by the intruder and fire alarms: max ALARM-stream volume (restored
+ * Physical alarm outputs used by the intruder alarm: max ALARM-stream volume (restored
  * afterwards), a looping synthesised siren, vibration and a torch strobe. Reference-counted by
  * [AlarmReason], so everything keeps going until every active alarm has been dismissed.
  * All methods must be called on the main thread.

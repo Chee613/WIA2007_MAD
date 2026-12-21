@@ -106,7 +106,6 @@ class MainActivity : AppCompatActivity() {
                 val uiState by sensorViewModel.uiState.collectAsStateWithLifecycle()
                 val securityState by securityViewModel.state.collectAsStateWithLifecycle()
                 val appGraph = (application as ReWattApplication).appGraph
-                val fireAlarm by appGraph.fireMonitor.alarm.state.collectAsStateWithLifecycle()
                 val energyState by appGraph.energyStateHolder.state.collectAsStateWithLifecycle()
                 val applianceStates by appGraph.energyStateHolder.appliances.collectAsStateWithLifecycle()
                 val previewZoom by appGraph.livePreviewHub.zoomRatio.collectAsStateWithLifecycle()
@@ -127,7 +126,6 @@ class MainActivity : AppCompatActivity() {
                     onUpdateMqttConfig = sensorViewModel::updateMqttConfig,
                     onOpenSetupGuide = { showSetupGuide = true },
                     securityState = securityState,
-                    fireAlarmState = fireAlarm,
                     energyState = energyState,
                     onLivePreviewSurface = onLivePreviewSurface,
                     previewZoom = previewZoom,
@@ -151,12 +149,11 @@ class MainActivity : AppCompatActivity() {
                             viewModel = securityViewModel,
                             onRequestMicrophone = { securityCameraPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                             onRequestCamera = { securityCameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                            onTestFireAlarm = { appGraph.fireMonitor.alarm.trigger(vocIndex = null, noxIndex = null, test = true) },
                         )
                     },
                 )
 
-                // Fire / intruder alarm: in-app full-screen page on top of everything (no extra
+                // Intruder alarm: in-app full-screen page on top of everything (no extra
                 // activity → no lag before the siren; follows the current orientation).
                 InAppAlarmOverlay(appGraph)
 

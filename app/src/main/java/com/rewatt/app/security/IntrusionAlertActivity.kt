@@ -62,35 +62,6 @@ class IntrusionAlertActivity : ComponentActivity() {
         val graph = (application as ReWattApplication).appGraph
         val roomId = intent.getStringExtra(EXTRA_ROOM_ID).orEmpty()
 
-        if (intent.getStringExtra(EXTRA_KIND) == KIND_FIRE) {
-            val voc = intent.getIntExtra(EXTRA_VOC, -1).takeIf { it >= 0 }
-            val nox = intent.getIntExtra(EXTRA_NOX, -1).takeIf { it >= 0 }
-            val test = intent.getBooleanExtra(EXTRA_TEST, false)
-            setContent {
-                val fire by graph.fireMonitor.alarm.state.collectAsStateWithLifecycle()
-                LaunchedEffect(fire.active) {
-                    if (!fire.active) finish()
-                }
-                IntrusionAlertScreen(
-                    heading = stringResource(R.string.fire_alert_heading),
-                    message = stringResource(R.string.fire_alert_text, roomId),
-                    photoPath = null,
-                    detailFor = { time ->
-                        if (test) {
-                            stringResource(R.string.fire_alert_test, time)
-                        } else {
-                            stringResource(R.string.fire_alert_detail, time, voc?.toString() ?: "--", nox?.toString() ?: "--")
-                        }
-                    },
-                    onDismiss = {
-                        graph.fireMonitor.dismiss()
-                        finish()
-                    },
-                )
-            }
-            return
-        }
-
         val eventId = intent.getStringExtra(EXTRA_EVENT_ID).orEmpty()
         val photoName = intent.getStringExtra(EXTRA_PHOTO)
         val score = intent.getFloatExtra(EXTRA_SCORE, Float.NaN).takeUnless { it.isNaN() }
@@ -142,7 +113,7 @@ class IntrusionAlertActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // singleTask: a second alert (e.g. fire while the intruder screen is up) replaces the content.
+        // singleTask: a second intruder alert replaces the content.
         setIntent(intent)
         recreate()
     }
@@ -157,21 +128,7 @@ class IntrusionAlertActivity : ComponentActivity() {
         private const val EXTRA_ROOM_ID = "room_id"
         private const val EXTRA_PHOTO = "photo"
         private const val EXTRA_SCORE = "score"
-        private const val EXTRA_KIND = "kind"
-        private const val EXTRA_VOC = "voc"
-        private const val EXTRA_NOX = "nox"
-        private const val EXTRA_TEST = "test"
-        private const val KIND_FIRE = "fire"
         private const val WAKE_MS = 8_000L
-
-        fun fireIntent(context: Context, roomId: String, vocIndex: Int?, noxIndex: Int?, test: Boolean): Intent =
-            Intent(context, IntrusionAlertActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-                .putExtra(EXTRA_KIND, KIND_FIRE)
-                .putExtra(EXTRA_ROOM_ID, roomId)
-                .putExtra(EXTRA_VOC, vocIndex ?: -1)
-                .putExtra(EXTRA_NOX, noxIndex ?: -1)
-                .putExtra(EXTRA_TEST, test)
 
         fun intent(context: Context, eventId: String, roomId: String, photoName: String?, score: Float?): Intent =
             Intent(context, IntrusionAlertActivity::class.java)

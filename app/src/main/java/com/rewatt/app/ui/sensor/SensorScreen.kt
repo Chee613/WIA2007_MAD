@@ -16,11 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -61,7 +57,6 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PowerSettingsNew
@@ -167,19 +162,12 @@ import com.rewatt.app.perception.PerceptionUiState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import com.rewatt.app.safety.FireAlarmState
 import com.rewatt.app.security.EventPhase
 import com.rewatt.app.security.SecurityUiState
-import com.rewatt.app.telemetry.FireThreshold
-import com.rewatt.app.telemetry.GasLevel
-import com.rewatt.app.telemetry.GasReading
-import com.rewatt.app.telemetry.noxLevel
-import com.rewatt.app.telemetry.vocLevel
 import com.rewatt.app.usb.UsbConnectionStatus
 
 private enum class StitchTab(val label: String) {
     ENERGY("ENERGY"),
-    FIRE("FIRE"),
     SECURITY("SECURITY"),
     SETTINGS("SETTINGS"),
 }
@@ -199,7 +187,6 @@ fun SensorScreen(
     securityState: SecurityUiState = SecurityUiState(),
     /** SECURITY tab pieces placed around the camera box it shares with ENERGY. */
     securityParts: SecurityTabParts = SecurityTabParts(),
-    fireAlarmState: FireAlarmState = FireAlarmState(),
     settingsSecurityContent: @Composable () -> Unit = {},
     energyState: EnergyUiState = EnergyUiState(),
     onLivePreviewSurface: (Preview.SurfaceProvider, Boolean) -> Unit = { _, _ -> },
@@ -289,10 +276,6 @@ fun SensorScreen(
                     onDismissPhoto = onDismissPhoto,
                     previewZoom = previewZoom,
                     onPreviewZoom = onPreviewZoom,
-                )
-                StitchTab.FIRE -> StitchFireTab(
-                    uiState = uiState,
-                    fireAlarmState = fireAlarmState,
                 )
                 StitchTab.SETTINGS -> StitchSettingsTab(
                     uiState = uiState,
@@ -416,7 +399,6 @@ private fun StitchBottomBar(
                 icon = {
                     val icon = when (tab) {
                         StitchTab.ENERGY -> Icons.Outlined.Bolt
-                        StitchTab.FIRE -> Icons.Outlined.LocalFireDepartment
                         StitchTab.SECURITY -> Icons.Outlined.Shield
                         StitchTab.SETTINGS -> Icons.Outlined.Settings
                     }
@@ -488,206 +470,6 @@ private fun SecurityShieldBadge(security: SecurityUiState) {
                 modifier = Modifier.size(14.dp),
             )
         }
-    }
-}
-
-/**
- * VOC Index and NOx Index gauges (Sensirion Gas Index values — unitless, 0..500). They show "--"
- * when there is no recent reading (no SGP41 on the module). Cards turn red above the fire threshold
- * or while the fire alarm is active.
- */
-@Composable
-private fun GasGaugeRow(
-    gas: GasReading?,
-    nowMillis: Long,
-    fireAlarmActive: Boolean,
-) {
-    val fresh = gas?.takeIf { nowMillis - it.capturedAtMillis <= FireThreshold.STALE_AFTER_MS }
-    val voc = fresh?.vocIndex
-    val nox = fresh?.noxIndex
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        GasGaugeCard(
-            label = "VOC INDEX",
-            value = voc,
-            level = voc?.let(::vocLevel),
-            colors = listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
-            fireAlarmActive = fireAlarmActive,
-            modifier = Modifier.weight(1f),
-        )
-        GasGaugeCard(
-            label = "NOx INDEX",
-            value = nox,
-            level = nox?.let(::noxLevel),
-            colors = listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
-            fireAlarmActive = fireAlarmActive,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun GasGaugeCard(
-    label: String,
-    value: Int?,
-    level: GasLevel?,
-    colors: List<Color>,
-    fireAlarmActive: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val shownLevel = if (fireAlarmActive) GasLevel.DANGER else level
-    val high = shownLevel == GasLevel.DANGER
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = if (high) Color(0xFFFEE2E2) else Color(0xFFECEEEF)),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (high) Color(0xFFB91C1C) else Color(0xFF374151),
-                letterSpacing = 0.5.sp,
-            )
-            Spacer(Modifier.height(16.dp))
-            // The traffic-light pill sits in the ring's open bottom gap, so the card keeps exactly the
-            // same height as the Temperature/Humidity cards.
-            Box(contentAlignment = Alignment.BottomCenter) {
-                StitchRingGauge(
-                    value = (value ?: 0).toFloat(),
-                    maxValue = GAS_INDEX_MAX,
-                    centerText = value?.toString() ?: "--",
-                    subText = if (value != null) "Index" else null,
-                    gradientColors = if (high) listOf(Color(0xFFF87171), Color(0xFFB91C1C)) else colors,
-                    isDataAvailable = value != null,
-                )
-                BreathingTrafficPill(level = shownLevel, modifier = Modifier.padding(bottom = 8.dp))
-            }
-        }
-    }
-}
-
-/**
- * Small traffic-light pill: green = safe, amber = caution, red = danger. It softly "breathes"
- * (opacity only), a little faster as the level rises. Grey and still when there is no reading.
- */
-@Composable
-private fun BreathingTrafficPill(level: GasLevel?, modifier: Modifier = Modifier) {
-    val color = when (level) {
-        GasLevel.SAFE -> Color(0xFF22C55E)
-        GasLevel.CAUTION -> Color(0xFFF59E0B)
-        GasLevel.DANGER -> Color(0xFFEF4444)
-        null -> Color(0xFFD1D5DB)
-    }
-    val alpha = if (level == null) {
-        1f
-    } else {
-        val periodMs = when (level) {
-            GasLevel.DANGER -> 700
-            GasLevel.CAUTION -> 1_200
-            GasLevel.SAFE -> 2_400
-        }
-        val breath by rememberInfiniteTransition(label = "gasBreath").animateFloat(
-            initialValue = 0.45f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(periodMs, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "gasBreathAlpha",
-        )
-        breath
-    }
-    Box(
-        modifier = modifier
-            .size(width = 22.dp, height = 4.dp)
-            .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = alpha)),
-    )
-}
-
-private const val GAS_INDEX_MAX = 500f
-
-// ── TAB 2: FIRE ───────────────────────────────────────────────────────────────
-
-@Composable
-private fun StitchFireTab(
-    uiState: SensorNodeUiState,
-    fireAlarmState: FireAlarmState,
-) {
-    val alarm = fireAlarmState.active
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("Fire Safety", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF09090B))
-
-        // Status card: NORMAL / FIRE ALERT
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = if (alarm) Color(0xFFFEE2E2) else Color(0xFFECEEEF)),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(if (alarm) Color(0xFFB91C1C) else Color(0xFFDCFCE7)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Outlined.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = if (alarm) Color.White else Color(0xFF15803D),
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = if (alarm) "FIRE ALERT" else "NORMAL",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (alarm) Color(0xFFB91C1C) else Color(0xFF15803D),
-                    )
-                    Text(
-                        text = fireAlarmState.atMillis?.let {
-                            "Last alarm " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
-                                .format(java.util.Date(it))
-                        } ?: "No alarms",
-                        fontSize = 12.sp,
-                        color = Color(0xFF6B7280),
-                    )
-                }
-            }
-        }
-
-        // VOC / NOx gauges with traffic-light pills ("--" when the module has no SGP41)
-        GasGaugeRow(
-            gas = uiState.sensorState.latestGas,
-            nowMillis = uiState.nowMillis,
-            fireAlarmActive = alarm,
-        )
-
-        Text(
-            text = "Alarm when VOC Index ≥ ${FireThreshold.VOC_INDEX} or NOx Index ≥ ${FireThreshold.NOX_INDEX} for 2 s",
-            fontSize = 12.sp,
-            color = Color(0xFF6B7280),
-        )
     }
 }
 
