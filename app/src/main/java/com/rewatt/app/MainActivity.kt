@@ -30,6 +30,14 @@ import com.rewatt.app.ui.sensor.SecurityTabParts
 import com.rewatt.app.ui.sensor.SensorScreen
 import com.rewatt.app.ui.sensor.SensorViewModel
 import com.rewatt.app.ui.sensor.SensorViewModelFactory
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.rewatt.app.ui.sensor.SirenVolumeSection
+import com.rewatt.app.ui.sensor.SmartPlugSettingsSection
+import androidx.compose.runtime.Composable
+import com.rewatt.app.ui.sensor.TemperatureAdjustSection
+import com.rewatt.app.usb.UsbConnectionStatus
 import com.rewatt.app.ui.theme.ReWattTheme
 import com.rewatt.app.usb.UsbSentinelService
 
@@ -73,6 +81,7 @@ class MainActivity : AppCompatActivity() {
             telemetryRepository = graph.telemetryRepository,
             mqttRepository = graph.mqttSyncRepository,
             perceptionStateHolder = graph.perceptionStateHolder,
+            lightsController = graph.lightsController,
         )
     }
 
@@ -83,31 +92,58 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    /**
+     * Debug builds only, for testing from a laptop without touching the phone:
+     * `--ez front_camera true` puts the live view on the front camera;
+     * `--es test_alarm fire` sounds a TEST fire alarm after 4 s (once the camera is up).
+     */
+    private fun debugTestHooks() {
+        if (!BuildConfig.DEBUG) return
+        val graph = (application as ReWattApplication).appGraph
+        if (intent.getBooleanExtra("front_camera", false) && !graph.livePreviewHub.frontCamera.value) {
+            graph.livePreviewHub.toggleCamera()
+        }
+        if (intent.getStringExtra("test_alarm") == "fire") {
+            lifecycleScope.launch {
+                delay(4_000)
+                graph.fireMonitor.alarm.trigger(vocIndex = null, noxIndex = null, test = true)
+            }
+        }
+        // Opens the newest event's report (use with open_tab security).
+        if (intent.getBooleanExtra("open_report", false)) com.rewatt.app.ui.security.DebugOpenReport.pending = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Auto-off (the energy saver) is on every time the app is opened; a rotation keeps the user's choice.
+        if (savedInstanceState == null) {
+            (application as ReWattApplication).appGraph.lightsController.setAutoOff(true)
+        }
         requestNotificationPermissionIfNeeded()
         perceptionViewModel.setPermissionState(
             cameraGranted = hasPermission(Manifest.permission.CAMERA),
         )
-        // CCTV stays armed across restarts; Android only allows the camera service to (re)start
-        // while the app is in the foreground, so resume it whenever the app is opened.
-        if ((application as ReWattApplication).appGraph.securitySettings.armed && hasPermission(Manifest.permission.CAMERA)) {
-            securityViewModel.arm()
+        // Security starts DISARMED every time the app is opened (the user arms it on the SECURITY tab).
+        // A rotation keeps whatever the user chose.
+        if (savedInstanceState == null && (application as ReWattApplication).appGraph.securitySettings.armed) {
+            securityViewModel.disarm()
         }
         // ENERGY tab: the live camera view and the motion → photo → YOLO occupancy flow need the
         // camera service, so start it whenever the app opens (only if the camera is already allowed).
         if (hasPermission(Manifest.permission.CAMERA)) {
             perceptionViewModel.startPerception(CaptureStartSource.Auto)
         }
+        if (savedInstanceState == null) debugTestHooks()
 
         setContent {
             ReWattTheme {
                 val uiState by sensorViewModel.uiState.collectAsStateWithLifecycle()
                 val securityState by securityViewModel.state.collectAsStateWithLifecycle()
                 val appGraph = (application as ReWattApplication).appGraph
+                val fireAlarm by appGraph.fireMonitor.alarm.state.collectAsStateWithLifecycle()
                 val energyState by appGraph.energyStateHolder.state.collectAsStateWithLifecycle()
-                val applianceStates by appGraph.energyStateHolder.appliances.collectAsStateWithLifecycle()
+                val lightsState by appGraph.lightsController.state.collectAsStateWithLifecycle()
                 val previewZoom by appGraph.livePreviewHub.zoomRatio.collectAsStateWithLifecycle()
                 val onLivePreviewSurface: (Preview.SurfaceProvider, Boolean) -> Unit = { provider, attached ->
                     if (attached) appGraph.livePreviewHub.attach(provider) else appGraph.livePreviewHub.detach(provider)
@@ -115,6 +151,15 @@ class MainActivity : AppCompatActivity() {
                 // The Quick Setup Guide opens by itself the first time the app is launched.
                 val appPrefs = remember { getSharedPreferences(APP_PREFS, MODE_PRIVATE) }
                 var showSetupGuide by remember { mutableStateOf(!appPrefs.getBoolean(KEY_SETUP_GUIDE_SEEN, false)) }
+                val temperatureSection: @Composable () -> Unit = {
+                    // Previews against the module's own reading (none when it isn't attached).
+                    val moduleTemp = uiState.sensorState.latestTelemetry?.temperatureC
+                        ?.takeIf { uiState.sensorState.connectionStatus == UsbConnectionStatus.Connected }
+                    TemperatureAdjustSection(moduleTemp)
+                }
+                val sirenVolumeSection: @Composable () -> Unit = {
+                    SirenVolumeSection(onTest = appGraph.alarmOutputs::previewSiren)
+                }
 
                 SensorScreen(
                     uiState = uiState,
@@ -126,13 +171,15 @@ class MainActivity : AppCompatActivity() {
                     onUpdateMqttConfig = sensorViewModel::updateMqttConfig,
                     onOpenSetupGuide = { showSetupGuide = true },
                     securityState = securityState,
+                    fireAlarmState = fireAlarm,
                     energyState = energyState,
                     onLivePreviewSurface = onLivePreviewSurface,
+                    onLiveFrame = appGraph.liveHeadcount::analyze,
                     previewZoom = previewZoom,
                     onPreviewZoom = appGraph.livePreviewHub::zoomBy,
                     onDismissPhoto = { appGraph.energyStateHolder.update { it.copy(photoPinned = false) } },
-                    applianceStates = applianceStates,
-                    onUpdateAppliances = appGraph.energyStateHolder::updateAppliances,
+                    lightsState = lightsState,
+                    lightsController = appGraph.lightsController,
                     securityParts = SecurityTabParts(
                         armed = securityState.armed,
                         side = { compact ->
@@ -142,18 +189,38 @@ class MainActivity : AppCompatActivity() {
                                 compact = compact,
                             )
                         },
-                        below = { SecurityHistorySection(securityViewModel) },
+                        below = { compact -> SecurityHistorySection(securityViewModel, compact) },
                     ),
-                    settingsSecurityContent = {
+                    settingsSecurityContent = { extrasAtBottom ->
                         SecuritySettingsSection(
                             viewModel = securityViewModel,
                             onRequestMicrophone = { securityCameraPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                             onRequestCamera = { securityCameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                            onTestFireAlarm = { appGraph.fireMonitor.alarm.trigger(vocIndex = null, noxIndex = null, test = true) },
+                            aboveStrictness = {
+                                // Portrait: here, above Match strictness. Landscape: at the page bottom instead.
+                                if (!extrasAtBottom) {
+                                    temperatureSection()
+                                    sirenVolumeSection()
+                                }
+                            },
                         )
+                    },
+                    settingsSmartPlugContent = { SmartPlugSettingsSection(appGraph.tapoLink) },
+                    settingsTemperatureContent = temperatureSection,
+                    settingsSirenVolumeContent = sirenVolumeSection,
+                    onAlarmLongPress = { fire ->
+                        if (fire) {
+                            // The module's current gas reading on the alert ("--" without the module).
+                            val gas = uiState.sensorState.latestGas
+                            appGraph.fireMonitor.alarm.trigger(gas?.vocIndex, gas?.noxIndex, test = false, publish = false)
+                        } else {
+                            securityViewModel.soundIntruderAlarm()
+                        }
                     },
                 )
 
-                // Intruder alarm: in-app full-screen page on top of everything (no extra
+                // Fire / intruder alarm: in-app full-screen page on top of everything (no extra
                 // activity → no lag before the siren; follows the current orientation).
                 InAppAlarmOverlay(appGraph)
 

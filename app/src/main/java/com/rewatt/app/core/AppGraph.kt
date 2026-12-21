@@ -7,8 +7,15 @@ import com.rewatt.app.data.ReWattDatabase
 import com.rewatt.app.data.TelemetryRepository
 import com.rewatt.app.data.WeatherRepository
 import com.rewatt.app.energy.EnergyStateHolder
+import com.rewatt.app.energy.LightsController
+import com.rewatt.app.energy.tapo.TapoLink
+import com.rewatt.app.perception.LiveHeadcount
 import com.rewatt.app.perception.LivePreviewHub
 import com.rewatt.app.perception.PerceptionStateHolder
+import com.rewatt.app.perception.YoloDetector
+import com.rewatt.app.safety.FireAlarm
+import com.rewatt.app.safety.FireMonitor
+import com.rewatt.app.safety.TorchRouter
 import com.rewatt.app.security.AlarmOutputs
 import com.rewatt.app.security.DeterrentVoice
 import com.rewatt.app.security.FaceRecognizer
@@ -49,6 +56,14 @@ class AppGraph(context: Context) {
         PerceptionStateHolder()
     }
 
+    /** The one YOLO model: loaded and closed by CameraCaptureService, shared with the live headcount. */
+    @Volatile
+    var yoloDetector: YoloDetector? = null
+
+    val liveHeadcount: LiveHeadcount by lazy {
+        LiveHeadcount(detectorProvider = { yoloDetector }, stateHolder = perceptionStateHolder)
+    }
+
     // ── Energy (motion → photo → YOLO occupancy, live camera view) ──
     val livePreviewHub: LivePreviewHub by lazy {
         LivePreviewHub()
@@ -56,6 +71,16 @@ class AppGraph(context: Context) {
 
     val energyStateHolder: EnergyStateHolder by lazy {
         EnergyStateHolder()
+    }
+
+    /** Room lights (live illuminance, Auto-off, Schedule) and aircond; ticked by SensorViewModel. */
+    val lightsController: LightsController by lazy {
+        LightsController()
+    }
+
+    /** The Tapo smart plug that switches the Room 1 lights for real (local Wi-Fi). */
+    val tapoLink: TapoLink by lazy {
+        TapoLink(appContext, lightsController)
     }
 
     // ── CCTV (security camera) ──
@@ -91,12 +116,24 @@ class AppGraph(context: Context) {
         SecurityTestCheck(appContext, faceRecognizer, securitySettings, securityStateHolder)
     }
 
-    /** Siren / volume / vibration / strobe used by the intruder alarm. */
+    /** Siren / volume / vibration / strobe shared by the intruder and fire alarms. */
     val alarmOutputs: AlarmOutputs by lazy {
         AlarmOutputs(appContext)
     }
 
     val intrusionAlarm: IntrusionAlarm by lazy {
         IntrusionAlarm(securityStateHolder, intrusionNotifier, deterrentVoice, alarmOutputs)
+    }
+
+    // ── Fire (optional SGP41 gas sensor) ──
+    val torchRouter: TorchRouter by lazy {
+        TorchRouter(appContext, livePreviewHub)
+    }
+
+    val fireMonitor: FireMonitor by lazy {
+        FireMonitor(
+            telemetryRepository = telemetryRepository,
+            alarm = FireAlarm(alarmOutputs, intrusionNotifier, torchRouter, mqttSyncRepository),
+        )
     }
 }

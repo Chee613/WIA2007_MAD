@@ -10,14 +10,25 @@ import com.rewatt.app.data.MqttState
 import com.rewatt.app.data.MqttSyncRepository
 import com.rewatt.app.data.SensorDashboardState
 import com.rewatt.app.data.TelemetryRepository
+import com.rewatt.app.energy.LightsChange
+import com.rewatt.app.energy.LightsController
+import com.rewatt.app.energy.LightsNotifier
 import com.rewatt.app.perception.PerceptionStateHolder
 import com.rewatt.app.perception.PerceptionUiState
+import com.rewatt.app.telemetry.FireThreshold
+import com.rewatt.app.telemetry.toOccupancyDecision
+import com.rewatt.app.usb.UsbConnectionStatus
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -37,6 +48,7 @@ class SensorViewModel(
     private val telemetryRepository: TelemetryRepository,
     val mqttRepository: MqttSyncRepository,
     val perceptionStateHolder: PerceptionStateHolder,
+    private val lightsController: LightsController,
 ) : ViewModel() {
 
     private val nowMillisFlow = MutableStateFlow(System.currentTimeMillis())
@@ -62,12 +74,36 @@ class SensorViewModel(
         initialValue = SensorNodeUiState(),
     )
 
+    private val lightsNotifier = LightsNotifier(appContext)
+
     init {
-        // Ticker loop: update time every second and emit MQTT 1 Hz payload
+        // A notification only when the app switches the lights for real (Auto-off, Schedule, a tap, with
+        // the smart plug linked). The camera or the plug reporting a change just updates the icon.
+        // Skips the change already there at start.
+        viewModelScope.launch {
+            lightsController.state
+                .map { it.lastChange }
+                .distinctUntilChanged()
+                .drop(1)
+                .filterNotNull()
+                .filter { it.reason != LightsChange.Reason.CAMERA && it.reason != LightsChange.Reason.PLUG }
+                .filter { lightsController.state.value.plugLinked }
+                .collect { lightsNotifier.notify(it, mqttRepository.roomId.ifBlank { "Room1" }) }
+        }
+        // Ticker loop: update time every second, step the lights (Auto-off / Schedule) and emit MQTT 1 Hz payload
         viewModelScope.launch {
             while (true) {
                 val current = System.currentTimeMillis()
                 nowMillisFlow.value = current
+                val perception = perceptionStateHolder.state.value
+                // Auto-off's "is the room empty?": the camera's live headcount, or the module's radar
+                // while the camera view isn't running (works with and without the module).
+                val sensor = telemetryRepository.telemetryState.value
+                val radar = sensor.latestTelemetry?.takeIf {
+                    sensor.connectionStatus == UsbConnectionStatus.Connected && current - it.capturedAtMillis <= RADAR_FRESH_MS
+                }
+                val people = LightsController.roomCount(perception.liveCount(current), radar?.toOccupancyDecision()?.occupied)
+                lightsController.tick(current, people, perception.lightsOn, perception.lightsReadAtMillis)
                 streamMqttTelemetry(current)
                 delay(1000L)
             }
@@ -127,27 +163,43 @@ class SensorViewModel(
             put("roomId", state.roomId)
             put("timestamp", now)
             put("presence", latest?.presence ?: false)
-            put("personCount", perception.personCount)
+            // Live headcount on the preview when it is running; otherwise the last photo's count.
+            put("personCount", perception.liveCount(now) ?: perception.personCount)
             put("lightsOn", perception.lightsOn)
+            // The lights as the app shows them (Auto-off / Schedule can switch them off), and Auto-off.
+            val lights = lightsController.state.value
+            put("lightsState", lights.lightsOn)
+            put("lightsAutoOff", lights.autoOff)
             put("temperatureC", latest?.temperatureC ?: 0.0)
             put("humidityPercent", latest?.humidityPercent ?: 0.0)
             put("exposureEv", perception.exposureEv)
             put("radar", radarObj)
             put("batteryPercent", batteryPct)
+            // Optional SGP41 — only included when a recent reading exists, so existing consumers see no change.
+            state.sensorState.latestGas
+                ?.takeIf { now - it.capturedAtMillis <= FireThreshold.STALE_AFTER_MS && !it.isWarmingUp }
+                ?.let { gas ->
+                    gas.vocIndex?.let { put("vocIndex", it) }
+                    gas.noxIndex?.let { put("noxIndex", it) }
+                }
         }
 
         mqttRepository.publishTelemetryJson(json.toString(), state.roomId)
     }
 }
 
+/** A radar reading older than this (module unplugged or stalled) isn't used for Auto-off. */
+private const val RADAR_FRESH_MS = 3_000L
+
 class SensorViewModelFactory(
     private val appContext: Context,
     private val telemetryRepository: TelemetryRepository,
     private val mqttRepository: MqttSyncRepository,
     private val perceptionStateHolder: PerceptionStateHolder,
+    private val lightsController: LightsController,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        return SensorViewModel(appContext, telemetryRepository, mqttRepository, perceptionStateHolder) as T
+        return SensorViewModel(appContext, telemetryRepository, mqttRepository, perceptionStateHolder, lightsController) as T
     }
 }

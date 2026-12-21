@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FaceRetouchingNatural
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -65,6 +66,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -75,7 +77,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rewatt.app.R
 import com.rewatt.app.security.EventResult
+import com.rewatt.app.security.FaceSample
 import com.rewatt.app.security.MatchCalibration
+import com.rewatt.app.security.Person
 import com.rewatt.app.security.SecurityEvent
 import com.rewatt.app.security.SecurityUiState
 import java.io.File
@@ -112,41 +116,52 @@ fun SecuritySidePanel(
     ArmCard(state = state, canArm = canArm, onArmChange = onArmChange, compact = compact)
 }
 
-/** SECURITY tab, below the shared camera box (portrait): CCTV event history + its detail dialog. */
+/**
+ * SECURITY tab, CCTV event history + its detail dialog: below the camera in portrait; under the arm
+ * card in landscape, simplified ([compact]: no storage line, two-line rows).
+ */
 @Composable
-fun SecurityHistorySection(viewModel: SecurityViewModel) {
+fun SecurityHistorySection(viewModel: SecurityViewModel, compact: Boolean = false) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val events by viewModel.events.collectAsStateWithLifecycle()
     var openEvent by remember { mutableStateOf<SecurityEvent?>(null) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.sec_history), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Text(
-            stringResource(R.string.sec_storage, Formatter.formatShortFileSize(context, events.sumOf { it.sizeBytes })),
-            fontSize = 12.sp,
-            color = Muted,
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
+        Text(stringResource(R.string.sec_history), fontSize = if (compact) 13.sp else 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+        if (!compact) {
+            Text(
+                stringResource(R.string.sec_storage, Formatter.formatShortFileSize(context, events.sumOf { it.sizeBytes })),
+                fontSize = 12.sp,
+                color = Muted,
+            )
+        }
         val finished = events.filter { it.result == EventResult.STRANGER || it.result == EventResult.NO_FACE || it.id == state.activeEventId }
         if (finished.isEmpty()) {
-            Text(stringResource(R.string.sec_history_empty), fontSize = 13.sp, color = Muted)
+            Text(stringResource(R.string.sec_history_empty), fontSize = if (compact) 11.sp else 13.sp, color = Muted)
         }
+        // Debug hook: stays set until the report is closed, so a recreated activity opens it again.
+        if (DebugOpenReport.pending && openEvent == null && finished.isNotEmpty()) openEvent = finished.first()
         finished.forEach { event ->
-            EventRow(event = event, onClick = { openEvent = event })
+            if (compact) CompactEventRow(event = event, onClick = { openEvent = event }) else EventRow(event = event, onClick = { openEvent = event })
         }
         Spacer(Modifier.height(8.dp))
     }
 
     openEvent?.let { event ->
-        EventDetailDialog(
+        EventReportDialog(
             event = event,
             clips = viewModel.clipFiles(event.id),
             photos = viewModel.photoFiles(event.id),
             onDelete = {
                 viewModel.deleteEvent(event.id)
+                DebugOpenReport.pending = false
                 openEvent = null
             },
-            onClose = { openEvent = null },
+            onClose = {
+                DebugOpenReport.pending = false
+                openEvent = null
+            },
         )
     }
 }
@@ -211,20 +226,24 @@ private fun ArmCard(
 /**
  * Settings → "Security & permissions": everything that used to clutter the SECURITY tab — the
  * permission/phone-setup fixes (re-checked whenever the user returns), FAMILY faces, the
- * match-strictness slider and the test tools (CCTV check, intruder alarm).
+ * match-strictness slider and the test tools (CCTV check, intruder alarm, fire alarm).
  */
 @Composable
 fun SecuritySettingsSection(
     viewModel: SecurityViewModel,
     onRequestMicrophone: () -> Unit,
     onRequestCamera: () -> Unit,
+    onTestFireAlarm: () -> Unit,
+    aboveStrictness: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val faces by viewModel.familyFaces.collectAsStateWithLifecycle()
+    val people by viewModel.people.collectAsStateWithLifecycle()
     val threshold by viewModel.threshold.collectAsStateWithLifecycle()
     val phoneSetupConfirmed by viewModel.phoneSetupConfirmed.collectAsStateWithLifecycle()
     var showRegistration by remember { mutableStateOf(false) }
+    var registrationFor by remember { mutableStateOf<Person?>(null) }
 
     var resumeTick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -304,43 +323,40 @@ fun SecuritySettingsSection(
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.sec_family_title), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Ink)
-                        Text(stringResource(R.string.sec_family_count, faces.size), fontSize = 12.sp, color = Muted)
+                        Text(stringResource(R.string.sec_family_count, people.size, faces.size), fontSize = 12.sp, color = Muted)
                     }
                     if (faces.isNotEmpty() && !state.armed) {
                         TextButton(onClick = viewModel::clearFaces) { Text(stringResource(R.string.sec_clear_all), color = Danger) }
                     }
                 }
-                if (faces.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        faces.forEach { face ->
-                            Box {
-                                FileImage(
-                                    path = face.thumbnailPath,
-                                    maxSide = 112,
-                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)),
-                                )
-                                if (!state.armed) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(20.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xCC000000))
-                                            .clickable { viewModel.deleteFace(face.id) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.sec_delete), tint = Color.White, modifier = Modifier.size(14.dp))
-                                    }
+                people.forEach { person ->
+                    key(person.id) {
+                        PersonRow(
+                            person = person,
+                            samples = faces.filter { it.personId == person.id },
+                            editable = !state.armed,
+                            onDeleteSample = viewModel::deleteFace,
+                            onDeletePerson = { viewModel.deletePerson(person.id) },
+                            onAddPhotos = {
+                                if (cameraGranted) {
+                                    registrationFor = person
+                                    showRegistration = true
+                                } else {
+                                    onRequestCamera()
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
                 Button(
-                    onClick = { if (cameraGranted) showRegistration = true else onRequestCamera() },
+                    onClick = {
+                        if (cameraGranted) {
+                            registrationFor = null
+                            showRegistration = true
+                        } else {
+                            onRequestCamera()
+                        }
+                    },
                     enabled = !state.armed,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(14.dp),
@@ -353,6 +369,9 @@ fun SecuritySettingsSection(
                 }
             }
         }
+
+        // Settings → Temperature Adjustment sits right above Match strictness.
+        aboveStrictness()
 
         // Match strictness (moved from the SECURITY tab)
         Card(
@@ -465,10 +484,22 @@ fun SecuritySettingsSection(
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.sec_test_alarm), fontWeight = FontWeight.Bold)
         }
+
+        // Fire alarm: full fire-alert path without the SGP41; no MQTT.
+        OutlinedButton(
+            onClick = onTestFireAlarm,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+        ) {
+            Icon(Icons.Outlined.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.settings_test_fire_alarm), fontWeight = FontWeight.Bold)
+        }
     }
 
     if (showRegistration) {
-        FaceRegistrationDialog(viewModel = viewModel, onClose = { showRegistration = false })
+        FaceRegistrationDialog(viewModel = viewModel, onClose = { showRegistration = false }, existing = registrationFor)
     }
 }
 
@@ -480,7 +511,7 @@ private fun scoreSuffix(score: Float?, confidence: Float?): String = when {
 }
 
 @Composable
-private fun resultLabel(result: EventResult): String = stringResource(
+internal fun resultLabel(result: EventResult): String = stringResource(
     when (result) {
         EventResult.NO_PERSON -> R.string.sec_result_no_person
         EventResult.NO_FACE -> R.string.sec_result_no_face
@@ -577,91 +608,98 @@ private fun EventRow(event: SecurityEvent, onClick: () -> Unit) {
     }
 }
 
+/** Landscape log row: when, then the result. */
 @Composable
-private fun EventDetailDialog(
-    event: SecurityEvent,
-    clips: List<File>,
-    photos: List<File>,
-    onDelete: () -> Unit,
-    onClose: () -> Unit,
-) {
-    var clipIndex by remember { mutableStateOf(0) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(event.startedAtMillis)),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = Ink,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.sec_close)) }
-            }
-            Text(resultLabel(event.result), fontWeight = FontWeight.Bold, color = if (event.result == EventResult.STRANGER) Danger else Muted)
+private fun CompactEventRow(event: SecurityEvent, onClick: () -> Unit) {
+    val stranger = event.result == EventResult.STRANGER
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(event.startedAtMillis)),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                color = Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                resultLabel(event.result),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (stranger) Danger else Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
 
-            if (clips.isNotEmpty()) {
-                if (clips.size > 1) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        clips.indices.forEach { i ->
-                            OutlinedButton(onClick = { clipIndex = i }) {
-                                Text(stringResource(R.string.sec_clip_part, i + 1), fontWeight = if (i == clipIndex) FontWeight.Bold else FontWeight.Normal)
+/** One registered person: name, photo count, thumbnails (each deletable), add photos / delete person. */
+@Composable
+private fun PersonRow(
+    person: Person,
+    samples: List<FaceSample>,
+    editable: Boolean,
+    onDeleteSample: (String) -> Unit,
+    onDeletePerson: () -> Unit,
+    onAddPhotos: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(person.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink)
+                Text(stringResource(R.string.sec_person_photos, samples.size), fontSize = 12.sp, color = Muted)
+            }
+            if (editable) {
+                TextButton(onClick = onAddPhotos) { Text(stringResource(R.string.sec_add_photos), color = Ink) }
+                TextButton(onClick = onDeletePerson) { Text(stringResource(R.string.sec_delete), color = Danger) }
+            }
+        }
+        if (samples.isNotEmpty()) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                samples.forEach { face ->
+                    Box {
+                        FileImage(
+                            path = face.thumbnailPath,
+                            maxSide = 112,
+                            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)),
+                        )
+                        if (editable) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC000000))
+                                    .clickable { onDeleteSample(face.id) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.sec_delete), tint = Color.White, modifier = Modifier.size(14.dp))
                             }
                         }
                     }
                 }
-                val path = clips[clipIndex.coerceIn(clips.indices)].absolutePath
-                AndroidView(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f).clip(RoundedCornerShape(14.dp)).background(Color.Black),
-                    factory = { ctx ->
-                        VideoView(ctx).apply {
-                            setMediaController(MediaController(ctx).also { it.setAnchorView(this) })
-                        }
-                    },
-                    update = { view ->
-                        if (view.tag != path) {
-                            view.tag = path
-                            view.setVideoPath(path)
-                            view.start()
-                        }
-                    },
-                )
-            }
-
-            if (photos.isNotEmpty()) {
-                Text(stringResource(R.string.sec_photos), fontWeight = FontWeight.Bold, color = Ink)
-                photos.forEach { photo ->
-                    FileImage(
-                        path = photo.absolutePath,
-                        maxSide = 1200,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.FillWidth,
-                    )
-                }
-            }
-
-            OutlinedButton(
-                onClick = onDelete,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-            ) {
-                Text(stringResource(R.string.sec_delete), fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
-private fun FileImage(
+internal fun FileImage(
     path: String,
     maxSide: Int,
     modifier: Modifier = Modifier,
