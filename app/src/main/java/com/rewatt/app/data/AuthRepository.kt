@@ -1,300 +1,211 @@
 package com.rewatt.app.data
 
 import android.content.Context
+import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import java.util.UUID
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.suspendCancellableCoroutine
 
-enum class UserRole(val label: String) {
-    Admin("Sign Up as Admin"),
-    Sensor("Sign Up as Sensor"),
+/** What a signed-in account may do. Stored as "user" / "admin" in `rewatt_users/{uid}.role`. */
+enum class UserRole(val firestoreValue: String) {
+    /** Views the ENERGY and SECURITY tabs, switches the lights and arms the camera. */
+    USER("user"),
+
+    /** Everything a user can do, plus SETTINGS: faces, MQTT, smart plug and user management. */
+    ADMIN("admin");
+
+    companion object {
+        fun from(value: String?): UserRole = entries.firstOrNull { it.firestoreValue == value } ?: USER
+    }
 }
 
-class AuthRepository(private val context: Context) {
+data class UserProfile(
+    val uid: String,
+    val name: String,
+    val email: String,
+    val role: UserRole,
+)
+
+/**
+ * Sign-in with Firebase Authentication (email and password); the role lives in Firestore at
+ * `rewatt_users/{uid}`. New accounts are always [UserRole.USER]; an admin promotes others from
+ * Settings → Users (the Firestore rules stop users from changing their own role).
+ */
+class AuthRepository(context: Context) {
     private val auth by lazy { FirebaseAuth.getInstance() }
     private val firestore by lazy { FirebaseFirestore.getInstance() }
+    private val users get() = firestore.collection(USERS)
 
-    // Local username→email cache so sign-in works even when Firestore is
-    // inaccessible (e.g. security rules block unauthenticated reads).
-    private val prefs by lazy { context.getSharedPreferences("rewatt_auth_cache", Context.MODE_PRIVATE) }
-
-    private val spacePrefs by lazy { context.getSharedPreferences("rewatt_space_config", Context.MODE_PRIVATE) }
-
-    fun getOrCreateDeviceId(): String {
-        val key = "device_id"
-        return spacePrefs.getString(key, null) ?: UUID.randomUUID().toString().also {
-            spacePrefs.edit().putString(key, it).apply()
-        }
-    }
-
-    /**
-     * Locally-cached device mode ("APP_MODE") so background code (e.g. the energy-alert
-     * notifier) can read the role without touching Firestore or any ViewModel state.
-     */
-    fun cacheRole(role: UserRole) =
-        spacePrefs.edit().putString("APP_MODE", role.name).apply()
-
-    fun getCachedRole(): UserRole? =
-        spacePrefs.getString("APP_MODE", null)?.let { runCatching { UserRole.valueOf(it) }.getOrNull() }
-
-    fun getCachedSpaceName(): String? = spacePrefs.getString("space_name", null)
-
-    fun cacheSpaceName(name: String) = spacePrefs.edit().putString("space_name", name).apply()
-
-    suspend fun saveSpaceName(uid: String, name: String): Result<Unit> {
-        cacheSpaceName(name)
-        val deviceId = getOrCreateDeviceId()
-        return suspendCoroutine { cont ->
-            firestore.collection("rewatt_users").document(uid)
-                .collection("devices").document(deviceId)
-                .set(mapOf("spaceName" to name, "createdAt" to System.currentTimeMillis()), SetOptions.merge())
-                .addOnSuccessListener { cont.resume(Result.success(Unit)) }
-                .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
-        }
-    }
-
-    suspend fun loadSpaceName(uid: String): String? {
-        val cached = getCachedSpaceName()
-        if (cached != null) return cached
-        val deviceId = getOrCreateDeviceId()
-        return suspendCoroutine { cont ->
-            firestore.collection("rewatt_users").document(uid)
-                .collection("devices").document(deviceId).get()
-                .addOnSuccessListener { doc ->
-                    val name = doc.getString("spaceName")
-                    if (name != null) cacheSpaceName(name)
-                    cont.resume(name)
-                }
-                .addOnFailureListener { cont.resume(null) }
-        }
-    }
-
-    /** Room seating capacity (e.g. 300 for "DK1, 300 pax"). Null until the user sets it. */
-    fun getCachedSpaceCapacity(): Int? =
-        spacePrefs.getInt("space_capacity", -1).takeIf { it > 0 }
-
-    fun cacheSpaceCapacity(capacity: Int) =
-        spacePrefs.edit().putInt("space_capacity", capacity).apply()
-
-    suspend fun saveSpaceCapacity(uid: String, capacity: Int): Result<Unit> {
-        cacheSpaceCapacity(capacity)
-        val deviceId = getOrCreateDeviceId()
-        return suspendCoroutine { cont ->
-            firestore.collection("rewatt_users").document(uid)
-                .collection("devices").document(deviceId)
-                .set(mapOf("capacity" to capacity), SetOptions.merge())
-                .addOnSuccessListener { cont.resume(Result.success(Unit)) }
-                .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
-        }
-    }
-
-    suspend fun loadSpaceCapacity(uid: String): Int? {
-        val cached = getCachedSpaceCapacity()
-        if (cached != null) return cached
-        val deviceId = getOrCreateDeviceId()
-        return suspendCoroutine { cont ->
-            firestore.collection("rewatt_users").document(uid)
-                .collection("devices").document(deviceId).get()
-                .addOnSuccessListener { doc ->
-                    val capacity = doc.getLong("capacity")?.toInt()
-                    if (capacity != null) cacheSpaceCapacity(capacity)
-                    cont.resume(capacity)
-                }
-                .addOnFailureListener { cont.resume(null) }
-        }
-    }
-
-    private fun cacheEmail(username: String, email: String) {
-        prefs.edit().putString("email_$username", email).apply()
-    }
-
-    private fun getCachedEmail(username: String): String? =
-        prefs.getString("email_$username", null)
+    /** Last known profile, so the right tabs show at once on the next launch (also offline). */
+    private val prefs = context.applicationContext.getSharedPreferences("rewatt_auth", Context.MODE_PRIVATE)
 
     val currentUser: FirebaseUser? get() = auth.currentUser
 
-    val authStateFlow: Flow<FirebaseUser?> = callbackFlow {
+    /** Emits the signed-in Firebase user, or null after sign-out. */
+    fun authState(): Flow<FirebaseUser?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser) }
         auth.addAuthStateListener(listener)
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 
-    suspend fun signUp(
-        email: String,
-        username: String,
-        password: String,
-    ): Result<FirebaseUser> {
-        // Step 1: Reject duplicate usernames before touching Firebase Auth
-        val usernameTaken = suspendCoroutine<Boolean> { cont ->
-            firestore.collection("rewatt_usernames").document(username).get()
-                .addOnSuccessListener { doc -> cont.resume(doc.exists()) }
-                .addOnFailureListener { cont.resume(false) }
-        }
-        if (usernameTaken) {
-            return Result.failure(Exception("Building name is already taken. Please choose a different one."))
-        }
-
-        // Step 2: Create the Firebase Auth account
-        val createResult = suspendCoroutine<Result<FirebaseUser>> { cont ->
-            auth.createUserWithEmailAndPassword(email, password)
-                .addOnSuccessListener { authResult ->
-                    val user = authResult.user!!
-                    user.updateProfile(
-                        UserProfileChangeRequest.Builder().setDisplayName(username).build()
-                    )
-                    cont.resume(Result.success(user))
+    /**
+     * Live profile of [user]. An account without a profile document (e.g. made in the Firebase console)
+     * gets one with the [UserRole.USER] role.
+     */
+    fun profile(user: FirebaseUser): Flow<UserProfile> = callbackFlow {
+        val registration = users.document(user.uid).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                // Offline or blocked by the rules: fall back to the cached profile.
+                cachedProfile(user.uid)?.let { trySend(it) }
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            if (!snapshot.exists()) {
+                // A cached "missing" may be wrong (offline): only the server's answer creates the profile,
+                // so an admin is never written back as a user.
+                if (snapshot.metadata.isFromCache) {
+                    cachedProfile(user.uid)?.let { trySend(it) }
+                    return@addSnapshotListener
                 }
-                .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
-        }
-        if (createResult.isFailure) return createResult
-
-        val user = createResult.getOrThrow()
-
-        // Step 3: Save username→email to local cache immediately (survives Firestore failures)
-        cacheEmail(username, email)
-
-        // Step 4: Write username doc — await so we know if it fails
-        val usernameWriteResult = suspendCoroutine<Result<Unit>> { cont ->
-            firestore.collection("rewatt_usernames").document(username)
-                .set(mapOf("email" to email, "uid" to user.uid))
-                .addOnSuccessListener { cont.resume(Result.success(Unit)) }
-                .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
-        }
-        if (usernameWriteResult.isFailure) {
-            // Auth account created, cache saved; Firestore failed — sign-in on this
-            // device will use the cache. Return success so the user can proceed.
-            firestore.collection("rewatt_users").document(user.uid)
-                .set(mapOf("username" to username, "email" to email, "uid" to user.uid))
-            return Result.success(user)
-        }
-
-        // Step 5: Write user profile doc (fire-and-forget is acceptable here)
-        firestore.collection("rewatt_users").document(user.uid)
-            .set(mapOf("username" to username, "email" to email, "uid" to user.uid))
-
-        return Result.success(user)
-    }
-
-    suspend fun getUserRole(uid: String): UserRole? = suspendCoroutine { cont ->
-        firestore.collection("rewatt_users").document(uid).get()
-            .addOnSuccessListener { doc ->
-                val name = doc.getString("role")
-                val role = name?.let { runCatching { UserRole.valueOf(it) }.getOrNull() }
-                if (role != null) cacheRole(role)
-                cont.resume(role)
+                val created = UserProfile(user.uid, user.displayName.orEmpty(), user.email.orEmpty(), UserRole.USER)
+                users.document(user.uid).set(created.toDocument(), SetOptions.merge())
+                trySend(created)
+                return@addSnapshotListener
             }
-            .addOnFailureListener { cont.resume(null) }
-    }
-
-    suspend fun updateRole(uid: String, role: UserRole): Result<Unit> {
-        // Cache locally first so background code reflects the chosen mode even if
-        // the Firestore write is delayed or fails.
-        cacheRole(role)
-        return suspendCoroutine { cont ->
-            firestore.collection("rewatt_users").document(uid)
-                .update("role", role.name)
-                .addOnSuccessListener { cont.resume(Result.success(Unit)) }
-                .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
+            val profile = UserProfile(
+                uid = user.uid,
+                name = snapshot.getString("name") ?: user.displayName.orEmpty(),
+                email = snapshot.getString("email") ?: user.email.orEmpty(),
+                role = UserRole.from(snapshot.getString("role")),
+            )
+            cache(profile)
+            trySend(profile)
         }
+        awaitClose { registration.remove() }
     }
 
-    suspend fun signIn(username: String, password: String): Result<FirebaseUser> {
-        // If the user typed an email directly, skip Firestore lookup entirely
-        if (username.contains("@")) {
-            val result = suspendCoroutine<Result<FirebaseUser>> { cont ->
-                auth.signInWithEmailAndPassword(username, password)
-                    .addOnSuccessListener { r -> cont.resume(Result.success(r.user!!)) }
-                    .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
+    fun cachedProfile(uid: String): UserProfile? {
+        if (prefs.getString(KEY_UID, null) != uid) return null
+        return UserProfile(
+            uid = uid,
+            name = prefs.getString(KEY_NAME, "").orEmpty(),
+            email = prefs.getString(KEY_EMAIL, "").orEmpty(),
+            role = UserRole.from(prefs.getString(KEY_ROLE, null)),
+        )
+    }
+
+    suspend fun signIn(email: String, password: String): Result<Unit> = runCatching {
+        auth.signInWithEmailAndPassword(email.trim(), password).await()
+        Unit
+    }
+
+    suspend fun signUp(name: String, email: String, password: String): Result<Unit> = runCatching {
+        val user = auth.createUserWithEmailAndPassword(email.trim(), password).await().user
+            ?: error("Account was not created")
+        user.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(name.trim()).build()).await()
+        val profile = UserProfile(user.uid, name.trim(), email.trim(), UserRole.USER)
+        users.document(user.uid).set(profile.toDocument() + ("createdAt" to System.currentTimeMillis())).await()
+        cache(profile)
+    }
+
+    suspend fun sendPasswordReset(email: String): Result<Unit> = runCatching {
+        auth.sendPasswordResetEmail(email.trim()).await()
+        Unit
+    }
+
+    fun signOut() {
+        prefs.edit().clear().apply()
+        auth.signOut()
+    }
+
+    /** Admin only (enforced by the Firestore rules): every account, by name. */
+    fun allUsers(): Flow<Result<List<UserProfile>>> = callbackFlow {
+        val registration = users.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                trySend(Result.failure(error))
+                return@addSnapshotListener
             }
-            // Cache the email under itself so future username lookups still work
-            if (result.isSuccess) {
-                result.getOrNull()?.displayName?.let { name ->
-                    if (name.isNotBlank()) cacheEmail(name, username)
+            val list = snapshot?.documents.orEmpty().map { doc ->
+                UserProfile(
+                    uid = doc.id,
+                    name = doc.getString("name").orEmpty(),
+                    email = doc.getString("email").orEmpty(),
+                    role = UserRole.from(doc.getString("role")),
+                )
+            }.sortedWith(compareBy({ it.role != UserRole.ADMIN }, { it.name.lowercase() }))
+            trySend(Result.success(list))
+        }
+        awaitClose { registration.remove() }
+    }
+
+    /** Admin only (enforced by the Firestore rules). */
+    suspend fun setRole(uid: String, role: UserRole): Result<Unit> = runCatching {
+        users.document(uid).update("role", role.firestoreValue).await()
+        Unit
+    }
+
+    private fun cache(profile: UserProfile) {
+        prefs.edit()
+            .putString(KEY_UID, profile.uid)
+            .putString(KEY_NAME, profile.name)
+            .putString(KEY_EMAIL, profile.email)
+            .putString(KEY_ROLE, profile.role.firestoreValue)
+            .apply()
+    }
+
+    private fun UserProfile.toDocument(): Map<String, Any> =
+        mapOf("name" to name, "email" to email, "role" to role.firestoreValue)
+
+    companion object {
+        const val USERS = "rewatt_users"
+        private const val KEY_UID = "uid"
+        private const val KEY_NAME = "name"
+        private const val KEY_EMAIL = "email"
+        private const val KEY_ROLE = "role"
+
+        /** A short, plain message for a failed auth call. */
+        fun messageFor(error: Throwable): String = when (error) {
+            is FirebaseAuthException -> when (error.errorCode) {
+                "ERROR_INVALID_EMAIL" -> "That email address is not valid."
+                "ERROR_INVALID_CREDENTIAL", "ERROR_WRONG_PASSWORD", "ERROR_USER_NOT_FOUND" ->
+                    "Wrong email or password."
+                "ERROR_EMAIL_ALREADY_IN_USE" -> "An account with this email already exists."
+                "ERROR_WEAK_PASSWORD" -> "Use a password of at least 6 characters."
+                "ERROR_USER_DISABLED" -> "This account has been disabled."
+                "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Try again in a few minutes."
+                "ERROR_OPERATION_NOT_ALLOWED" -> "Email sign-in is not turned on for this Firebase project."
+                else -> error.localizedMessage ?: "Sign-in failed."
+            }
+            is FirebaseFirestoreException ->
+                if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    "You don't have permission to do that."
+                } else {
+                    "Couldn't reach the server. Check your connection."
                 }
-            }
-            return result
-        }
-
-        // Try local cache first — avoids Firestore reads while unauthenticated
-        val cachedEmail = getCachedEmail(username)
-        if (cachedEmail != null) {
-            val authResult = suspendCoroutine<Result<FirebaseUser>> { cont ->
-                auth.signInWithEmailAndPassword(cachedEmail, password)
-                    .addOnSuccessListener { result -> cont.resume(Result.success(result.user!!)) }
-                    .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
-            }
-            if (authResult.isSuccess) return authResult
-            // Cache hit but auth failed → wrong password (not a missing-document issue)
-            // Return the Firebase error directly so the user sees "wrong password"
-            val err = authResult.exceptionOrNull()
-            if (err != null && !isNetworkError(err)) return authResult
-            // Network error → fall through to Firestore attempt
-        }
-
-        // Fallback: look up email from Firestore
-        return suspendCoroutine { cont ->
-            firestore.collection("rewatt_usernames").document(username).get()
-                .addOnSuccessListener { doc ->
-                    val email = doc.getString("email")
-                    if (email == null) {
-                        cont.resume(Result.failure(Exception("Username not found. Check that you typed it correctly.")))
-                        return@addOnSuccessListener
-                    }
-                    // Save to cache so future sign-ins skip Firestore
-                    cacheEmail(username, email)
-                    auth.signInWithEmailAndPassword(email, password)
-                        .addOnSuccessListener { result -> cont.resume(Result.success(result.user!!)) }
-                        .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
-                }
-                .addOnFailureListener { e ->
-                    if (cachedEmail != null) {
-                        // Cache had email but auth already failed above — propagate that error
-                        cont.resume(Result.failure(e))
-                    } else {
-                        cont.resume(Result.failure(Exception("Username not found. Check that you typed it correctly.")))
-                    }
-                }
+            is com.google.firebase.FirebaseNetworkException -> "No internet connection."
+            else -> error.localizedMessage ?: "Something went wrong."
         }
     }
+}
 
-    private fun isNetworkError(e: Throwable): Boolean =
-        e is com.google.firebase.FirebaseNetworkException ||
-        e.message?.contains("network", ignoreCase = true) == true
-
-    suspend fun deleteAccount(): Result<Unit> = suspendCoroutine { cont ->
-        val user = auth.currentUser
-        if (user == null) {
-            cont.resume(Result.failure(Exception("No user signed in")))
-            return@suspendCoroutine
+/** Waits for a Play Services [Task] without needing the coroutines-play-services library. */
+private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+    addOnCompleteListener { task ->
+        val error = task.exception
+        when {
+            error != null -> cont.resumeWithException(error)
+            task.isCanceled -> cont.cancel()
+            else -> cont.resume(task.result)
         }
-        val uid = user.uid
-        firestore.collection("rewatt_users").document(uid).get()
-            .addOnSuccessListener { doc ->
-                val username = doc.getString("username")
-                user.delete()
-                    .addOnSuccessListener {
-                        firestore.collection("rewatt_users").document(uid).delete()
-                        if (username != null) {
-                            firestore.collection("rewatt_usernames").document(username).delete()
-                        }
-                        cont.resume(Result.success(Unit))
-                    }
-                    .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
-            }
-            .addOnFailureListener {
-                user.delete()
-                    .addOnSuccessListener { cont.resume(Result.success(Unit)) }
-                    .addOnFailureListener { e -> cont.resume(Result.failure(e)) }
-            }
     }
-
-    fun signOut() = auth.signOut()
 }

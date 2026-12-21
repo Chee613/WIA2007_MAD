@@ -8,11 +8,8 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import com.rewatt.app.data.MqttSyncRepository
-import com.rewatt.app.data.TelemetryRepository
 import com.rewatt.app.perception.CameraCaptureController
 import com.rewatt.app.perception.YoloDetector
-import com.rewatt.app.telemetry.isMovingTarget
-import com.rewatt.app.telemetry.toOccupancyDecision
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
@@ -35,14 +32,12 @@ import org.json.JSONObject
  * CCTV event engine ("Lane 2: Security camera"), running inside the camera foreground service so it
  * works with the screen off.
  *
- * Event timing follows the old PIR project:
- *   IDLE ──2 moving radar samples──▶ MOTION ──no presence──▶ GRACE(5 s) ──5 s quiet──▶ IDLE
- *                                      ▲───────── presence again ─────┘
+ * The camera alone decides when an event starts and ends (no motion sensor needed):
+ *   IDLE ──face twice in a row, or a YOLO person──▶ MOTION ──nobody seen──▶ GRACE(5 s) ──5 s quiet──▶ IDLE
+ *                                                     ▲──────────── seen again ────────┘
  *
- * Without the reWatt module (no radar sample for 10 s) the camera stands in for the radar: while idle
- * the live stream is face-checked every 0.3 s (a face twice in a row starts the event) with a YOLO person
- * check in the background, and during the event a face, or a YOLO person when no face is in view, counts
- * as presence.
+ * While idle the live stream is face-checked every 0.3 s with a YOLO person check in the background;
+ * during the event a face, or a YOLO person when no face is in view, counts as presence.
  *
  * During an event the camera streams live ~1280×960 frames ([CameraCaptureController.beginLiveSecurity]).
  * Every frame goes through SCRFD; [FaceTracker] follows each face and asks for InsightFace recognition
@@ -59,7 +54,6 @@ class IntrusionMonitor(
     private val controllerProvider: () -> CameraCaptureController?,
     private val yoloProvider: () -> YoloDetector?,
     private val perceptionActive: () -> Boolean,
-    private val telemetryRepository: TelemetryRepository,
     private val recognizer: FaceRecognizer,
     private val eventStore: SecurityEventStore,
     private val settings: SecuritySettings,
@@ -81,8 +75,6 @@ class IntrusionMonitor(
 
     // Event state (changed on [eventDispatcher]; read by the live-frame thread).
     private var phase = EventPhase.IDLE
-    private var consecutiveMoving = 0
-    private var lastSampleAt = 0L
     private var graceDeadline = 0L
     @Volatile private var eventId: String? = null
     @Volatile private var verdict = EventResult.NO_PERSON
@@ -95,11 +87,7 @@ class IntrusionMonitor(
     /** The running live stream of the current event; frames from an older session are dropped. */
     @Volatile private var live: LiveSession? = null
 
-    /**
-     * No reWatt module (no radar sample for [MODULE_ABSENT_MS]): the camera itself watches while idle
-     * ([CameraWatch], YOLO person check) and decides presence during an event.
-     */
-    @Volatile private var cameraOnly = false
+    /** While idle the camera watches for people ([CameraWatch]: face check plus a YOLO person check). */
     @Volatile private var watch: CameraWatch? = null
     private var watchRetryAt = 0L
 
@@ -118,7 +106,7 @@ class IntrusionMonitor(
         var lastFaceAt = startedAt
         var lastPersonCheckAt = startedAt
         var lastPhotoAt = 0L
-        /** Camera-only mode: last time a face or a YOLO person was seen (stands in for radar presence). */
+        /** Last time a face or a YOLO person was seen (presence for the event). */
         @Volatile var lastPresenceAt = startedAt
         var lastPresenceCheckAt = startedAt
         val photoIndex = AtomicInteger(0)
@@ -163,7 +151,6 @@ class IntrusionMonitor(
         armedWakeLock?.let { if (it.isHeld) runCatching { it.release() } }
         armedWakeLock = null
         phase = EventPhase.IDLE
-        consecutiveMoving = 0
         stateHolder.update {
             it.copy(armed = false, phase = EventPhase.IDLE, activeEventId = null, recording = false, torchOn = false, liveActive = false, liveFaces = emptyList(), liveFps = null)
         }
@@ -204,41 +191,17 @@ class IntrusionMonitor(
         }
     }
 
-    // ── Radar → event state machine ──────────────────────────────────────────────────────────
+    // ── Camera presence → event state machine ──────────────────────────────────────────────────────────
 
     private suspend fun pollLoop() {
         while (scope.isActive) {
             val now = System.currentTimeMillis()
-            val telemetry = telemetryRepository.telemetryState.value.latestTelemetry
-            val fresh = telemetry != null && now - telemetry.capturedAtMillis <= STALE_SAMPLE_MS
-            val newSample = fresh && telemetry!!.capturedAtMillis != lastSampleAt
-            if (newSample) lastSampleAt = telemetry!!.capturedAtMillis
-            val moving = fresh && telemetry!!.isMovingTarget()
-            val moduleAbsent = telemetry == null || now - telemetry.capturedAtMillis > MODULE_ABSENT_MS
-            if (moduleAbsent != cameraOnly) {
-                cameraOnly = moduleAbsent
-                consecutiveMoving = 0
-                Log.i(TAG, if (moduleAbsent) "No reWatt module: the camera watches for people" else "reWatt module back: radar wakes the camera")
-            }
-            // Someone is here: the camera saw a face or a person recently, or (with the module) the radar
-            // says the room is occupied. The camera counts with the module too, so a person the radar
-            // misses (standing still, out of its range) keeps the face check going.
-            val cameraPresent = live?.let { SystemClock.elapsedRealtime() - it.lastPresenceAt <= CAMERA_PRESENCE_HOLD_MS } ?: false
-            val present = cameraPresent || (!cameraOnly && fresh && telemetry!!.toOccupancyDecision().occupied)
+            // Someone is here: the camera saw a face or a person recently.
+            val present = live?.let { SystemClock.elapsedRealtime() - it.lastPresenceAt <= CAMERA_PRESENCE_HOLD_MS } ?: false
 
             when (phase) {
-                // The camera always watches while armed (face twice in a row, or a YOLO person, starts the
-                // face check), module or not; with the module, radar movement can also start it.
-                EventPhase.IDLE -> {
-                    if (watch == null && !alarm.alarmActive && now >= watchRetryAt) startCameraWatch()
-                    if (!cameraOnly && newSample) {
-                        consecutiveMoving = if (moving) consecutiveMoving + 1 else 0
-                        if (consecutiveMoving >= START_SAMPLES && phase == EventPhase.IDLE) {
-                            consecutiveMoving = 0
-                            startEvent(now)
-                        }
-                    }
-                }
+                // The camera watches while armed: a face twice in a row, or a YOLO person, starts the event.
+                EventPhase.IDLE -> if (watch == null && !alarm.alarmActive && now >= watchRetryAt) startCameraWatch()
                 EventPhase.MOTION -> if (!present) {
                     // Like MOT:0 — start the grace timer (only if one isn't already running).
                     phase = EventPhase.GRACE
@@ -258,7 +221,7 @@ class IntrusionMonitor(
         }
     }
 
-    // ── Camera watch (no module) ─────────────────────────────────────────────────────────────
+    // ── Camera watch ─────────────────────────────────────────────────────────────
 
     /** Stream live frames while idle and YOLO-check one every [WATCH_INTERVAL_MS]; must run on [eventDispatcher]. */
     private suspend fun startCameraWatch() {
@@ -385,7 +348,6 @@ class IntrusionMonitor(
 
         eventId = null
         phase = EventPhase.IDLE
-        consecutiveMoving = 0
         stateHolder.update {
             it.copy(phase = EventPhase.IDLE, activeEventId = null, recording = false, torchOn = false, liveActive = false, liveFaces = emptyList(), liveFps = null)
         }
@@ -460,12 +422,12 @@ class IntrusionMonitor(
                 if (now - session.lastPhotoAt >= PHOTO_INTERVAL_MS) saveEvidencePhoto(session, bitmap, step.faces, now)
             }
 
-            // Radar (or the camera) says someone is here but no face has shown for a while: is it a person at all?
+            // Someone is here but no face has shown for a while: is it a person at all?
             val personCheck = verdict == EventResult.NO_PERSON &&
                 step.faces.isEmpty() &&
                 now - session.lastFaceAt >= NO_FACE_PERSON_CHECK_MS &&
                 now - session.lastPersonCheckAt >= NO_FACE_PERSON_CHECK_MS
-            // With no face in view, YOLO checks whether someone is still there (with or without the module).
+            // With no face in view, YOLO checks whether someone is still there.
             val presenceCheck = step.faces.isEmpty() &&
                 now - session.lastPresenceCheckAt >= CAMERA_PRESENCE_CHECK_MS
             if ((personCheck || presenceCheck) && session.personCheckRunning.compareAndSet(false, true)) {
@@ -747,10 +709,6 @@ class IntrusionMonitor(
     companion object {
         private const val TAG = "IntrusionMonitor"
         private const val POLL_MS = 100L
-        private const val STALE_SAMPLE_MS = 1_500L
-
-        /** No radar sample for this long → no reWatt module: the camera watches by itself. */
-        private const val MODULE_ABSENT_MS = 10_000L
 
         /** Camera watch: face check this often while idle ([START_SAMPLES] hits in a row start an event). */
         private const val WATCH_INTERVAL_MS = 300L
@@ -759,11 +717,11 @@ class IntrusionMonitor(
         private const val WATCH_YOLO_MS = 2_000L
         private const val WATCH_RETRY_MS = 5_000L
 
-        /** Camera-only event: YOLO presence check this often while no face is in view. */
+        /** Event: YOLO presence check this often while no face is in view. */
         private const val CAMERA_PRESENCE_CHECK_MS = 2_000L
 
         /**
-         * Camera-only event: nobody seen for this long counts as "no presence" (then the 5 s grace). Long
+         * Event: nobody seen for this long counts as "no presence" (then the 5 s grace). Long
          * enough to cover a slow YOLO check on an older or busy phone.
          */
         private const val CAMERA_PRESENCE_HOLD_MS = 10_000L
@@ -779,7 +737,7 @@ class IntrusionMonitor(
         /** While evidence is kept (person / stranger), a photo is saved this often. */
         private const val PHOTO_INTERVAL_MS = 2_000L
 
-        /** No face for this long while the radar sees someone → one YOLO person check (repeats at this pace). */
+        /** No face for this long during an event → one YOLO person check (repeats at this pace). */
         private const val NO_FACE_PERSON_CHECK_MS = 4_000L
 
         /** Mean frame luma (0–255) below which the room counts as dark and the torch comes on. */

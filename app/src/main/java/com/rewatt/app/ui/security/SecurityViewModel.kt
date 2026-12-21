@@ -19,15 +19,11 @@ import com.rewatt.app.security.Person
 import com.rewatt.app.security.SecurityEvent
 import com.rewatt.app.security.SecuritySettings
 import com.rewatt.app.security.SecurityUiState
-import com.rewatt.app.usb.UsbConnectionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -42,10 +38,6 @@ class SecurityViewModel(
 
     private val mutableThreshold = MutableStateFlow(graph.securitySettings.matchThreshold)
     val threshold: StateFlow<Float> = mutableThreshold.asStateFlow()
-
-    val radarConnected: StateFlow<Boolean> = graph.telemetryRepository.telemetryState
-        .map { it.connectionStatus == UsbConnectionStatus.Connected }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val roomId: String get() = graph.mqttSyncRepository.roomId
 

@@ -142,7 +142,7 @@
     <string name="setup_s3_tip3">Keep the lens clear — no tape or cover over it.</string>
     <string name="setup_s3_tip4">Plug in the charger so the phone stays powered.</string>
     <string name="setup_s4_title">5. Check the Sensor View</string>
-    <string name="setup_s4_body">Ask the person with the Admin phone to open the Capture tab and choose your hall. They will confirm the camera can see the whole room clearly.</string>
+    <string name="setup_s4_body">Open the ENERGY tab and check that the camera can see the whole room clearly.</string>
     <string name="setup_example_view">Example view — coming soon</string>
     <string name="setup_s4_tip1">The full room should be visible — no blind spots.</string>
     <string name="setup_s4_tip2">Avoid pointing at bright light sources.</string>
@@ -170,12 +170,10 @@
     <string name="capture_recording">Recording audio…  %1$ds / %2$ds</string>
     <string name="capture_people_detected">People detected</string>
     <string name="sensor_environmental">Environmental (SHT30)</string>
-    <string name="sensor_radar">Radar (LD2412)</string>
     <string name="sensor_presence">Presence</string>
     <string name="sensor_clear">Clear</string>
     <string name="sensor_distance">Distance</string>
     <string name="sensor_temp">Temp</string>
-    <string name="sensor_radar_state">Radar State</string>
     <string name="sensor_moving_target">Moving Target</string>
     <string name="sensor_stationary_target">Stationary Target</string>
     <string name="sensor_moving">Moving</string>
@@ -183,12 +181,7 @@
     <string name="sensor_moving_energy">Moving Energy (≥%1$d = person)</string>
     <string name="sensor_stationary_energy">Stationary Energy (≥%1$d = person)</string>
     <string name="sensor_connect_otg">Connect sensor via OTG cable to see live data</string>
-    <string name="sensor_waiting_packet">Waiting for radar packet</string>
     <string name="sensor_scan">Scan</string>
-    <string name="radar_no_target">No Target</string>
-    <string name="radar_moving">Moving</string>
-    <string name="radar_stationary">Stationary</string>
-    <string name="radar_both">Both</string>
     <string name="verdict_occupied">OCCUPIED — someone is in the room</string>
     <string name="verdict_empty">EMPTY — no one detected</string>
     <string name="verdict_waiting">WAITING — no sensor data</string>
@@ -280,14 +273,10 @@
     <string name="cctv_resume_text">Open ReWatt to resume the security camera.</string>
     <string name="cctv_deterrent_speech">You are being recorded</string>
     <string name="sec_title">Security Camera</string>
-    <string name="sec_subtitle">Radar motion → person check → FAMILY face check.</string>
     <string name="sec_armed">ARMED</string>
-    <string name="preview_module_missing_title">reWatt module not connected</string>
-    <string name="preview_module_missing_body">Plug the module into this phone to read temperature, humidity, motion and gas.</string>
     <string name="sec_disarmed">DISARMED</string>
     <string name="sec_arm_desc_disarmed">Arm it when the house is empty or at night.</string>
     <string name="sec_arm_hint_no_faces">Register at least one FAMILY face in Settings before arming.</string>
-    <string name="sec_arm_hint_radar">Radar module not connected — the camera can\'t detect motion.</string>
     <string name="sec_status">Live status</string>
     <string name="sec_phase_idle">Idle</string>
     <string name="sec_phase_motion">Motion detected</string>
@@ -400,12 +389,6 @@
     <string name="setup_sec_phone_confirmed">Phone settings confirmed</string>
     <string name="setup_sec_next_tip">After setup, open the SECURITY tab to register FAMILY faces, then turn on Armed.</string>
     <string name="sec_calibration_line">C(s) = 1 / (1 + e^(−k(s − s0))) · s0 %1$s · k %2$s · FAMILY when C ≥ %3$s</string>
-    <string name="fire_channel">Fire alerts</string>
-    <string name="fire_alert_title">Fire alert</string>
-    <string name="fire_alert_text">Possible fire detected in %1$s</string>
-    <string name="fire_alert_heading">FIRE ALERT</string>
-    <string name="fire_alert_reason">VOC Index %1$s · NOx Index %2$s</string>
-    <string name="fire_alert_reason_test">Test alarm</string>
     <string name="lights_channel">Lights</string>
     <string name="lights_on_title">Lights ON · %1$s</string>
     <string name="lights_off_title">Lights OFF · %1$s</string>
@@ -419,6 +402,5 @@
     <string name="settings_security_header">Security &amp; permissions</string>
     <string name="settings_all_permissions_ok">All permissions allowed</string>
     <string name="settings_tests_header">Tests</string>
-    <string name="settings_test_fire_alarm">Test fire alarm</string>
 </resources>
 

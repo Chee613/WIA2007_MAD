@@ -82,11 +82,10 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.Settings
@@ -190,21 +189,14 @@ import com.rewatt.app.perception.PerceptionUiState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import com.rewatt.app.safety.FireAlarmState
 import com.rewatt.app.security.EventPhase
 import com.rewatt.app.security.SecurityUiState
 import com.rewatt.app.ui.security.LiveFaceOverlay
-import com.rewatt.app.telemetry.FireThreshold
-import com.rewatt.app.telemetry.GasLevel
-import com.rewatt.app.telemetry.GasReading
-import com.rewatt.app.telemetry.noxLevel
-import com.rewatt.app.telemetry.vocLevel
 import com.rewatt.app.telemetry.TemperatureAdjust
 import com.rewatt.app.usb.UsbConnectionStatus
 
 private enum class StitchTab(val label: String) {
     ENERGY("ENERGY"),
-    FIRE("FIRE"),
     SECURITY("SECURITY"),
     SETTINGS("SETTINGS"),
 }
@@ -224,7 +216,6 @@ fun SensorScreen(
     securityState: SecurityUiState = SecurityUiState(),
     /** SECURITY tab pieces placed around the camera box it shares with ENERGY. */
     securityParts: SecurityTabParts = SecurityTabParts(),
-    fireAlarmState: FireAlarmState = FireAlarmState(),
     /** extrasAtBottom = true: leave out Temperature adjustment + Siren volume (shown at the page bottom). */
     settingsSecurityContent: @Composable (extrasAtBottom: Boolean) -> Unit = {},
     /** Settings: the Room 1 lights' smart plug (login / IP backup). */
@@ -232,8 +223,8 @@ fun SensorScreen(
     /** Settings: Temperature adjustment and Siren volume (landscape: at the bottom of the page). */
     settingsTemperatureContent: @Composable () -> Unit = {},
     settingsSirenVolumeContent: @Composable () -> Unit = {},
-    /** Hidden: long press on the FIRE (true) / SECURITY (false) tab icon sounds that alarm. */
-    onAlarmLongPress: (fire: Boolean) -> Unit = {},
+    /** Hidden: a long press on the SECURITY tab icon sounds the intruder alarm. */
+    onAlarmLongPress: () -> Unit = {},
     energyState: EnergyUiState = EnergyUiState(),
     onLivePreviewSurface: (Preview.SurfaceProvider, Boolean) -> Unit = { _, _ -> },
     /** Live headcount: called with each frame the camera box is showing (see [LivePreview]). */
@@ -245,8 +236,14 @@ fun SensorScreen(
     /** Real camera zoom ratio shown on the live previews; pinch calls [onPreviewZoom] with a factor. */
     previewZoom: Float = 1f,
     onPreviewZoom: (Float) -> Unit = {},
+    /** Header, right side: the signed-in account (name, role, sign out). */
+    headerAction: @Composable () -> Unit = {},
+    /** false for a normal user: the SETTINGS tab (device set-up) is for admins only. */
+    showSettings: Boolean = true,
+    /** Admin only: Settings → Users (change who is an admin). */
+    settingsUsersContent: @Composable () -> Unit = {},
 ) {
-    // Debug builds: `--es open_tab settings|fire|security` opens that tab (for screenshots).
+    // Debug builds: `--es open_tab settings|security` opens that tab (for screenshots).
     val launchIntent = (LocalContext.current as? android.app.Activity)?.intent
     var selectedTab by rememberSaveable {
         mutableStateOf(
@@ -255,6 +252,10 @@ fun SensorScreen(
                 ?.let { name -> StitchTab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } }
                 ?: StitchTab.ENERGY,
         )
+    }
+    // Signed in as a normal user (or demoted while on SETTINGS): back to ENERGY.
+    LaunchedEffect(showSettings) {
+        if (!showSettings && selectedTab == StitchTab.SETTINGS) selectedTab = StitchTab.ENERGY
     }
     var landscapeScheduleOpen by remember { mutableStateOf(false) }
 
@@ -279,16 +280,15 @@ fun SensorScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = Color(0xFFF9FAFB),
         topBar = {
-            // Landscape: no header — the content (camera, fire status, settings) gets the height.
+            // Landscape: no header — the content (camera, settings) gets the height.
             if (!landscape) {
-                StitchHeader(
-                    moduleOnline = uiState.sensorState.connectionStatus == UsbConnectionStatus.Connected,
-                )
+                StitchHeader(action = headerAction)
             }
         },
         bottomBar = {
             StitchBottomBar(
                 selectedTab = selectedTab,
+                showSettings = showSettings,
                 onTabSelected = {
                     // Freeze every visible preview first, so the next tab can show that frame
                     // until its own camera stream is rendering (no black flash).
@@ -307,7 +307,7 @@ fun SensorScreen(
                 } else {
                     null
                 },
-                onAlarmLongPress = { tab -> onAlarmLongPress(tab == StitchTab.FIRE) },
+                onAlarmLongPress = onAlarmLongPress,
             )
         },
     ) { paddingValues ->
@@ -334,12 +334,6 @@ fun SensorScreen(
                     previewZoom = previewZoom,
                     onPreviewZoom = onPreviewZoom,
                 )
-                StitchTab.FIRE -> ReadableWidth {
-                    StitchFireTab(
-                        uiState = uiState,
-                        fireAlarmState = fireAlarmState,
-                    )
-                }
                 // Full width: the sections fill the page (two columns in landscape).
                 StitchTab.SETTINGS -> Box(Modifier.fillMaxSize()) {
                     StitchSettingsTab(
@@ -348,6 +342,7 @@ fun SensorScreen(
                         onOpenSetupGuide = onOpenSetupGuide,
                         securitySettingsContent = settingsSecurityContent,
                         smartPlugContent = settingsSmartPlugContent,
+                        usersContent = settingsUsersContent,
                         temperatureContent = settingsTemperatureContent,
                         sirenVolumeContent = settingsSirenVolumeContent,
                         diagnosticsContent = {
@@ -389,7 +384,7 @@ private fun Context.findActivity(): Activity? {
 // ── TOP HEADER BAR ────────────────────────────────────────────────────────────
 
 @Composable
-private fun StitchHeader(moduleOnline: Boolean) {
+private fun StitchHeader(action: @Composable () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -417,37 +412,8 @@ private fun StitchHeader(moduleOnline: Boolean) {
             )
         }
 
-        // Online Pill Status Badge — the sensor module (USB) connection
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val (pillBg, pillText, label) = if (moduleOnline) {
-                Triple(Color(0xFFDCFCE7), Color(0xFF15803D), "ONLINE")
-            } else {
-                Triple(Color(0xFFF3F4F6), Color(0xFF6B7280), "OFFLINE")
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(pillBg)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(pillText),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = label,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = pillText,
-                    )
-                }
-            }
-        }
+        // Right side: the signed-in account (name, role, sign out).
+        action()
     }
 }
 
@@ -461,11 +427,12 @@ private fun StitchHeader(moduleOnline: Boolean) {
 @Composable
 private fun StitchBottomBar(
     selectedTab: StitchTab,
+    showSettings: Boolean,
     onTabSelected: (StitchTab) -> Unit,
     /** Shown just left of the menu, in the same floating-pill style (ENERGY in landscape). */
     leading: (@Composable () -> Unit)? = null,
-    /** Hidden: a long press on the FIRE or SECURITY tab sounds that alarm (siren + full-screen alert). */
-    onAlarmLongPress: (StitchTab) -> Unit = {},
+    /** Hidden: a long press on the SECURITY tab sounds the intruder alarm (siren + full-screen alert). */
+    onAlarmLongPress: () -> Unit = {},
 ) {
     val pill = RoundedCornerShape(50)
     Box(
@@ -484,10 +451,10 @@ private fun StitchBottomBar(
                     .height(BOTTOM_BAR_HEIGHT)
                     .floatingPill(),
             ) {
-                val tabs = StitchTab.values()
+                val tabs = StitchTab.entries.filter { it != StitchTab.SETTINGS || showSettings }
                 val slot = maxWidth / tabs.size
                 val indicatorX by animateDpAsState(
-                    targetValue = slot * selectedTab.ordinal,
+                    targetValue = slot * tabs.indexOf(selectedTab).coerceAtLeast(0),
                     animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
                     label = "tabIndicator",
                 )
@@ -509,7 +476,6 @@ private fun StitchBottomBar(
                         )
                         val icon = when (tab) {
                             StitchTab.ENERGY -> Icons.Outlined.Bolt
-                            StitchTab.FIRE -> Icons.Outlined.LocalFireDepartment
                             StitchTab.SECURITY -> Icons.Outlined.Shield
                             StitchTab.SETTINGS -> Icons.Outlined.Settings
                         }
@@ -524,9 +490,9 @@ private fun StitchBottomBar(
                                     indication = null,
                                     role = Role.Tab,
                                     onClick = { onTabSelected(tab) },
-                                    // Hidden alarm trigger: FIRE and SECURITY only.
-                                    onLongClick = if (tab == StitchTab.FIRE || tab == StitchTab.SECURITY) {
-                                        { onAlarmLongPress(tab) }
+                                    // Hidden alarm trigger: SECURITY only.
+                                    onLongClick = if (tab == StitchTab.SECURITY) {
+                                        { onAlarmLongPress() }
                                     } else {
                                         null
                                     },
@@ -614,373 +580,6 @@ private fun SecurityShieldBadge(security: SecurityUiState, modifier: Modifier = 
                 tint = Color(0xFF9CA3AF),
                 modifier = Modifier.size(14.dp),
             )
-        }
-    }
-}
-
-/**
- * VOC Index and NOx Index gauges (Sensirion Gas Index values — unitless, 0..500). They show "--"
- * when there is no recent reading (no SGP41 on the module) or while the sensor warms up. Cards turn
- * red above the fire threshold or while the fire alarm is active.
- */
-@Composable
-private fun GasGaugeRow(
-    gas: GasReading?,
-    nowMillis: Long,
-    fireAlarmActive: Boolean,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-) {
-    val fresh = gas?.takeIf { nowMillis - it.capturedAtMillis <= FireThreshold.STALE_AFTER_MS && !it.isWarmingUp }
-    val voc = fresh?.vocIndex
-    val nox = fresh?.noxIndex
-    // Landscape ([compact]): the cards fill the row's height, content centred.
-    val cardModifier = if (compact) Modifier.fillMaxHeight() else Modifier
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
-    ) {
-        GasGaugeCard(
-            label = "VOC INDEX",
-            value = voc,
-            level = voc?.let(::vocLevel),
-            colors = listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
-            fireAlarmActive = fireAlarmActive,
-            compact = compact,
-            modifier = Modifier.weight(1f).then(cardModifier),
-        )
-        GasGaugeCard(
-            label = "NOx INDEX",
-            value = nox,
-            level = nox?.let(::noxLevel),
-            colors = listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
-            fireAlarmActive = fireAlarmActive,
-            compact = compact,
-            modifier = Modifier.weight(1f).then(cardModifier),
-        )
-    }
-}
-
-/** [compact] (landscape): the card fills its height with the label and ring centred in it. */
-@Composable
-private fun GasGaugeCard(
-    label: String,
-    value: Int?,
-    level: GasLevel?,
-    colors: List<Color>,
-    fireAlarmActive: Boolean,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-) {
-    val shownLevel = if (fireAlarmActive) GasLevel.DANGER else level
-    val high = shownLevel == GasLevel.DANGER
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = if (high) Color(0xFFFEE2E2) else Color(0xFFECEEEF)),
-    ) {
-        Column(
-            modifier = Modifier
-                .then(if (compact) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                .padding(if (compact) 14.dp else 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (high) Color(0xFFB91C1C) else Color(0xFF374151),
-                letterSpacing = 0.5.sp,
-            )
-            // Landscape: label at the top like the status card, ring centred in the space below.
-            if (compact) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(16.dp))
-            // The traffic-light pill sits in the ring's open bottom gap, so the card keeps exactly the
-            // same height as the Temperature/Humidity cards.
-            Box(contentAlignment = Alignment.BottomCenter) {
-                StitchRingGauge(
-                    value = (value ?: 0).toFloat(),
-                    maxValue = GAS_INDEX_MAX,
-                    centerText = value?.toString() ?: "--",
-                    subText = if (value != null) "Index" else null,
-                    gradientColors = if (high) listOf(Color(0xFFF87171), Color(0xFFB91C1C)) else colors,
-                    isDataAvailable = value != null,
-                )
-                BreathingTrafficPill(level = shownLevel, modifier = Modifier.padding(bottom = 8.dp))
-            }
-            if (compact) Spacer(Modifier.weight(1f))
-        }
-    }
-}
-
-/**
- * Small traffic-light pill: green = safe, amber = caution, red = danger. It softly "breathes"
- * (opacity only), a little faster as the level rises. Grey and still when there is no reading.
- */
-@Composable
-private fun BreathingTrafficPill(level: GasLevel?, modifier: Modifier = Modifier) {
-    val color = when (level) {
-        GasLevel.SAFE -> Color(0xFF22C55E)
-        GasLevel.CAUTION -> Color(0xFFF59E0B)
-        GasLevel.DANGER -> Color(0xFFEF4444)
-        null -> Color(0xFFD1D5DB)
-    }
-    val alpha = if (level == null) {
-        1f
-    } else {
-        val periodMs = when (level) {
-            GasLevel.DANGER -> 700
-            GasLevel.CAUTION -> 1_200
-            GasLevel.SAFE -> 2_400
-        }
-        val breath by rememberInfiniteTransition(label = "gasBreath").animateFloat(
-            initialValue = 0.45f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(periodMs, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "gasBreathAlpha",
-        )
-        breath
-    }
-    Box(
-        modifier = modifier
-            .size(width = 22.dp, height = 4.dp)
-            .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = alpha)),
-    )
-}
-
-private const val GAS_INDEX_MAX = 500f
-
-/**
- * Keeps a scrolling tab (FIRE, SETTINGS) at a comfortable reading width: full width in portrait,
- * centred and at most [READABLE_MAX_WIDTH] wide in landscape.
- */
-@Composable
-private fun ReadableWidth(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Box(
-            Modifier
-                .widthIn(max = READABLE_MAX_WIDTH)
-                .fillMaxSize(),
-        ) { content() }
-    }
-}
-
-private val READABLE_MAX_WIDTH = 640.dp
-
-// ── TAB 2: FIRE ───────────────────────────────────────────────────────────────
-
-/** What the VOC / NOx readings say right now; [level] null = no fresh reading (module off, warming up). */
-private data class GasStatus(val level: GasLevel?, val voc: Int?, val nox: Int?, val warmingUp: Boolean)
-
-private fun gasStatus(gas: GasReading?, nowMillis: Long, fireAlarmActive: Boolean): GasStatus {
-    val recent = gas?.takeIf { nowMillis - it.capturedAtMillis <= FireThreshold.STALE_AFTER_MS }
-    val fresh = recent?.takeIf { !it.isWarmingUp }
-    val voc = fresh?.vocIndex
-    val nox = fresh?.noxIndex
-    val worst = listOfNotNull(voc?.let(::vocLevel), nox?.let(::noxLevel)).maxByOrNull { it.ordinal }
-    return GasStatus(
-        level = if (fireAlarmActive) GasLevel.DANGER else worst,
-        voc = voc,
-        nox = nox,
-        warmingUp = recent?.isWarmingUp == true,
-    )
-}
-
-/**
- * Debug builds only: show the FIRE tab with sample readings, to see each state's design without a
- * real gas leak. Start with `adb shell am start -S -n com.rewatt.app/.MainActivity --es preview_gas
- * caution` (or `danger` / `normal`). Display only — the real alarm never sees these values.
- */
-@Composable
-private fun rememberGasPreview(nowMillis: Long): GasReading? {
-    val activity = LocalContext.current.findActivity()
-    val kind = remember { activity?.intent?.getStringExtra("preview_gas")?.takeIf { BuildConfig.DEBUG } } ?: return null
-    return when (kind) {
-        "danger" -> GasReading(vocIndex = 146, noxIndex = 6, capturedAtMillis = nowMillis)
-        "caution" -> GasReading(vocIndex = 121, noxIndex = 1, capturedAtMillis = nowMillis)
-        "normal" -> GasReading(vocIndex = 98, noxIndex = 1, capturedAtMillis = nowMillis)
-        else -> null
-    }
-}
-
-/**
- * FIRE tab. Portrait: title, the gas status card, then the VOC / NOx gauges. Landscape: one row of
- * three equal, full-height cards — status, VOC, NOx — so everything shows at once. The status comes
- * from the readings themselves (the alarm itself is the full-screen page).
- */
-@Composable
-private fun StitchFireTab(
-    uiState: SensorNodeUiState,
-    fireAlarmState: FireAlarmState,
-) {
-    val alarm = fireAlarmState.active
-    val preview = rememberGasPreview(uiState.nowMillis)
-    // Module not attached: no reading at all ("--"), not the last one held for up to 30 s.
-    val moduleAttached = uiState.sensorState.connectionStatus == UsbConnectionStatus.Connected
-    val gas = preview ?: uiState.sensorState.latestGas?.takeIf { moduleAttached }
-    val status = gasStatus(gas, uiState.nowMillis, alarm)
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth > maxHeight) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                GasStatusCard(
-                    status = status,
-                    preview = preview != null,
-                    tall = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                )
-                GasGaugeRow(
-                    gas = gas,
-                    nowMillis = uiState.nowMillis,
-                    fireAlarmActive = alarm,
-                    compact = true,
-                    modifier = Modifier
-                        .weight(2f)
-                        .fillMaxHeight(),
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text("Fire Safety", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF09090B))
-                GasStatusCard(status = status, preview = preview != null, tall = false, modifier = Modifier.fillMaxWidth())
-                // VOC / NOx gauges with traffic-light pills ("--" when the module has no SGP41)
-                GasGaugeRow(gas = gas, nowMillis = uiState.nowMillis, fireAlarmActive = alarm)
-            }
-        }
-    }
-}
-
-private data class GasStatusLook(
-    val title: String,
-    val color: Color,
-    val iconBackground: Color,
-    val cardColor: Color,
-    val fire: FireIntensity,
-)
-
-private fun GasStatus.look(): GasStatusLook = when (level) {
-    null -> GasStatusLook(if (warmingUp) "WARMING UP" else "NO DATA", Color(0xFF6B7280), Color(0xFFE5E7EB), Color(0xFFECEEEF), FireIntensity.NONE)
-    GasLevel.SAFE -> GasStatusLook("NORMAL", Color(0xFF15803D), Color(0xFFDCFCE7), Color(0xFFECEEEF), FireIntensity.NONE)
-    GasLevel.CAUTION -> GasStatusLook("CAUTION", Color(0xFFB45309), Color(0xFFFDE68A), Color(0xFFFFF7ED), FireIntensity.CAUTION)
-    GasLevel.DANGER -> GasStatusLook("FIRE RISK", Color(0xFFB91C1C), Color(0xFFB91C1C), Color(0xFFFEE2E2), FireIntensity.DANGER)
-}
-
-/**
- * The FIRE tab's status card, from the VOC / NOx readings (the numbers are on the gauges beside it):
- * NO DATA (grey), NORMAL (green), CAUTION (amber, low flickering flames along the bottom) or FIRE RISK
- * (red, tall flames, pulsing red edge and icon). [tall]: the landscape card, icon and word stacked in
- * the middle.
- */
-@Composable
-private fun GasStatusCard(status: GasStatus, preview: Boolean, tall: Boolean, modifier: Modifier = Modifier) {
-    val look = status.look()
-    val danger = look.fire == FireIntensity.DANGER
-    val abnormal = look.fire != FireIntensity.NONE
-    val cardColor by animateColorAsState(look.cardColor, label = "gasCard")
-    val pulse by rememberInfiniteTransition(label = "gasPulse").animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "gasPulseValue",
-    )
-    val shape = RoundedCornerShape(24.dp)
-    Card(
-        modifier = modifier.then(
-            if (danger) Modifier.border(2.dp, Color(0xFFDC2626).copy(alpha = pulse), shape) else Modifier,
-        ),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = cardColor),
-    ) {
-        Box(
-            Modifier
-                .then(if (tall) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                .fireEffect(look.fire),
-        ) {
-            val icon: @Composable () -> Unit = {
-                Box(
-                    modifier = Modifier
-                        .size(if (tall) 48.dp else 44.dp)
-                        .scale(if (danger) 0.92f + 0.12f * pulse else 1f)
-                        .clip(CircleShape)
-                        .background(look.iconBackground),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Outlined.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = if (danger) Color.White else look.color,
-                        modifier = Modifier.size(if (tall) 26.dp else 24.dp),
-                    )
-                }
-            }
-            val title: @Composable () -> Unit = {
-                Text(look.title, fontSize = if (tall) 20.sp else 22.sp, fontWeight = FontWeight.Black, color = look.color, maxLines = 1)
-            }
-            val rule: @Composable () -> Unit = {
-                Text(
-                    "Alarm at VOC ≥ ${FireThreshold.VOC_INDEX} or NOx ≥ ${FireThreshold.NOX_INDEX}",
-                    fontSize = 10.sp,
-                    color = Color(0xFF9CA3AF),
-                    textAlign = if (tall) TextAlign.Center else TextAlign.Start,
-                )
-            }
-
-            if (tall) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("STATUS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF374151), letterSpacing = 0.5.sp)
-                    Spacer(Modifier.weight(1f))
-                    icon()
-                    Spacer(Modifier.height(8.dp))
-                    title()
-                    Spacer(Modifier.weight(1f))
-                    // The flames fill the bottom when abnormal; the rule shows when all is calm.
-                    if (!abnormal) rule()
-                }
-            } else {
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = if (abnormal) 52.dp else 16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        icon()
-                        Spacer(Modifier.width(14.dp))
-                        title()
-                    }
-                    if (!abnormal) {
-                        Spacer(Modifier.height(8.dp))
-                        rule()
-                    }
-                }
-            }
-            if (preview) {
-                Text(
-                    "PREVIEW",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xCC09090B))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-            }
         }
     }
 }
@@ -1084,17 +683,6 @@ private fun CameraTabs(
                 onLiveFrame = onLiveFrame,
                 nowMillis = uiState.nowMillis,
                 roomChip = uiState.roomId.ifBlank { "Room1" }.takeIf { landscape && energyTab },
-                // Portrait ENERGY: mmWave as a small chip on the preview (landscape has its own card).
-                mmWaveChip = if (!landscape && energyTab) {
-                    when {
-                        !usbConnected -> "mmWave · --" to Color(0xFF9CA3AF)
-                        ((liveCount ?: energyState.personCount) ?: 0) > 0 -> "mmWave · Detected" to Color(0xFF22C55E)
-                        else -> "mmWave · Clear" to Color(0xFF9CA3AF)
-                    }
-                } else {
-                    null
-                },
-                moduleOnline = usbConnected,
                 armed = security.armed && !energyTab,
                 securityState = securityState,
                 zoomRatio = previewZoom,
@@ -1118,9 +706,8 @@ private fun CameraTabs(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (energyTab) {
-                        // Top: TEMP and HUMIDITY as two squares side by side, the mmWave radar card
-                        // below them, then occupancy.
-                        // Column height shared: TEMP / HUMIDITY 1.25, mmWave 0.75, occupancy 1.6.
+                        // Top: TEMP and HUMIDITY as two squares side by side, then occupancy.
+                        // Column height shared: TEMP / HUMIDITY 1.25, occupancy 2.35.
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1153,15 +740,6 @@ private fun CameraTabs(
                                     .fillMaxHeight()
                             )
                         }
-                        MmWaveCard(
-                            // "--" without the ReWatt module; attached, TRUE / FALSE following the same
-                            // count as the occupancy card below (live headcount, else the last photo).
-                            moduleAttached = usbConnected,
-                            occupied = ((liveCount ?: energyState.personCount) ?: 0) > 0,
-                            modifier = Modifier
-                                .weight(0.75f)
-                                .fillMaxWidth(),
-                        )
                         OccupancyCard(
                             energy = energyState,
                             nowMillis = uiState.nowMillis,
@@ -1173,7 +751,7 @@ private fun CameraTabs(
                             wide = true,
                             showLights = showLights,
                             modifier = Modifier
-                                .weight(1.6f)
+                                .weight(2.35f)
                                 .fillMaxWidth(),
                         )
                     } else {
@@ -1576,7 +1154,7 @@ private fun OccupancyCard(
     /** Show the lights icon: the smart plug is linked. */
     showLights: Boolean = lights.plugLinked,
 ) {
-    // The live headcount on the preview when it is running; otherwise the last radar-triggered photo.
+    // The live headcount on the preview when it is running; otherwise the last photo.
     val count: Int? = liveCount ?: energy.personCount
     val occupied = (count ?: 0) > 0
     val lightsOffIn = lights.countdownSecondsLeft(nowMillis)
@@ -1810,8 +1388,6 @@ private fun SharedCameraBox(
     onLiveFrame: (suspend (Bitmap) -> Unit)?,
     nowMillis: Long,
     roomChip: String?,
-    mmWaveChip: Pair<String, Color>?,
-    moduleOnline: Boolean,
     armed: Boolean,
     securityState: SecurityUiState,
     zoomRatio: Float,
@@ -1930,70 +1506,15 @@ private fun SharedCameraBox(
         }
 
         if (liveShown) {
-            // Lifted above the module reminder while that is showing.
-            ZoomChip(
-                zoomRatio,
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = if (moduleOnline) 0.dp else 64.dp),
-            )
+            ZoomChip(zoomRatio, Modifier.align(Alignment.BottomEnd))
         }
 
         when {
             armed -> CameraChip(stringResource(R.string.sec_armed), Color(0xFFB91C1C), Modifier.align(Alignment.TopEnd))
             roomChip != null -> CameraChip(
                 roomChip,
-                if (moduleOnline) Color(0xFF22C55E) else Color(0xFFF59E0B),
+                Color(0xFF22C55E),
                 Modifier.align(Alignment.TopEnd),
-            )
-            mmWaveChip != null -> CameraChip(mmWaveChip.first, mmWaveChip.second, Modifier.align(Alignment.TopEnd))
-        }
-
-        AnimatedVisibility(
-            visible = !moduleOnline,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            ModuleMissingReminder()
-        }
-    }
-}
-
-/** Bottom card on the camera box: the reWatt module isn't plugged into this phone. */
-@Composable
-private fun ModuleMissingReminder() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(10.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xCC111827))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(Color(0x33F59E0B)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Usb, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.preview_module_missing_title),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-            Text(
-                stringResource(R.string.preview_module_missing_body),
-                fontSize = 11.sp,
-                color = Color(0xFFD1D5DB),
-                lineHeight = 14.sp,
             )
         }
     }
@@ -2294,12 +1815,12 @@ private fun EnergyBannerHost(
         val b = shown ?: return@AnimatedVisibility
         val (icon, title, subtitle) = when (b.kind) {
             EnergyBanner.Kind.MOTION -> Triple(
-                Icons.Outlined.Radar,
+                Icons.Outlined.DirectionsWalk,
                 "Movement detected in $roomName",
                 "Taking a photo to count people",
             )
             EnergyBanner.Kind.NO_MOTION -> Triple(
-                Icons.Outlined.Radar,
+                Icons.Outlined.DirectionsWalk,
                 "No movement detected in $roomName",
                 "Checking if the room is empty",
             )
@@ -2521,64 +2042,6 @@ private fun DiagnosticsSection(
             }
         }
 
-        // mmWave Radar Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFECEEEF)),
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier.size(32.dp).clip(CircleShape).background(Color.White),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Radar, contentDescription = null, tint = Color(0xFF09090B), modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text("mmWave Radar", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF09090B))
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text("Distance", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF6B7280))
-                            Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text("${telemetry?.movingDistanceCm ?: 0}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF09090B))
-                                Spacer(Modifier.width(4.dp))
-                                Text("cm", fontSize = 12.sp, color = Color(0xFF6B7280), modifier = Modifier.padding(bottom = 2.dp))
-                            }
-                        }
-                    }
-
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text("Energy", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF6B7280))
-                            Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text("${telemetry?.movingEnergy ?: 0}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC2410C))
-                                Spacer(Modifier.width(4.dp))
-                                Text("E", fontSize = 12.sp, color = Color(0xFFC2410C), modifier = Modifier.padding(bottom = 2.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Perception Feed Card
         Column {
             Text("Perception Feed", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF09090B))
@@ -2662,6 +2125,7 @@ private fun StitchSettingsTab(
     /** true = Temperature adjustment + Siren volume are shown at the page bottom, so leave them out. */
     securitySettingsContent: @Composable (extrasAtBottom: Boolean) -> Unit,
     smartPlugContent: @Composable () -> Unit,
+    usersContent: @Composable () -> Unit,
     diagnosticsContent: @Composable () -> Unit,
     temperatureContent: @Composable () -> Unit,
     sirenVolumeContent: @Composable () -> Unit,
@@ -2847,6 +2311,7 @@ private fun StitchSettingsTab(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF09090B))
+            usersContent()
             if (twoColumns) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

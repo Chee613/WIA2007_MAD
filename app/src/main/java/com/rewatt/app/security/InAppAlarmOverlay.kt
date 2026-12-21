@@ -51,13 +51,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GppMaybe
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -112,9 +110,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Which alarm the full-screen page is for: it sets the colours, the emblem and the fire flames. */
-enum class AlarmKind { FIRE, INTRUDER }
-
 private class AlarmTheme(
     val base: Color,
     val accent: Color,
@@ -123,13 +118,6 @@ private class AlarmTheme(
     val reasonIcon: ImageVector,
 )
 
-private val FireTheme = AlarmTheme(
-    base = Color(0xFF4A0A0A),
-    accent = Color(0xFFF97316),
-    accentDeep = Color(0xFFDC2626),
-    icon = Icons.Rounded.LocalFireDepartment,
-    reasonIcon = Icons.Outlined.Air,
-)
 private val IntruderTheme = AlarmTheme(
     base = Color(0xFF450A0F),
     accent = Color(0xFFEF4444),
@@ -140,31 +128,20 @@ private val IntruderTheme = AlarmTheme(
 private val TabularDigits = TextStyle(fontFeatureSettings = "tnum") // the clock doesn't jiggle as digits change
 
 /**
- * Fire or intruder alarm while the app is open: the full-screen [AlarmFullScreen] page on top of
+ * Intruder alarm while the app is open: the full-screen [AlarmFullScreen] page on top of
  * everything, in the app's current orientation. Same page as the lock-screen [IntrusionAlertActivity].
  */
 @Composable
 fun InAppAlarmOverlay(graph: AppGraph) {
     val context = LocalContext.current
     val security by graph.securityStateHolder.state.collectAsStateWithLifecycle()
-    val fire by graph.fireMonitor.alarm.state.collectAsStateWithLifecycle()
     val roomId = graph.mqttSyncRepository.roomId.ifBlank { "Room1" }
 
     when {
-        fire.active -> AlarmFullScreen(
-            kind = AlarmKind.FIRE,
-            heading = stringResource(R.string.fire_alert_heading),
-            message = stringResource(R.string.fire_alert_text, roomId),
-            photoPath = null,
-            startedAtMillis = fire.atMillis,
-            detail = fireAlarmDetail(fire.test, fire.vocIndex, fire.noxIndex),
-            onDismiss = { graph.fireMonitor.dismiss() },
-        )
         security.alarmActive -> {
             val eventId = security.alarmEventId
             val photoName = security.alarmPhotoName
             AlarmFullScreen(
-                kind = AlarmKind.INTRUDER,
                 heading = stringResource(R.string.cctv_alert_heading),
                 message = stringResource(R.string.cctv_alert_text, roomId),
                 photoPath = if (eventId != null && photoName != null) {
@@ -192,61 +169,34 @@ fun InAppAlarmOverlay(graph: AppGraph) {
 
 
 /**
- * Debug builds only: `adb shell am start -S -n com.rewatt.app/.MainActivity --es preview_alarm fire|intruder`
+ * Debug builds only: `adb shell am start -S -n com.rewatt.app/.MainActivity --es preview_alarm intruder`
  * shows the alarm page silently (no siren, no strobe), to check its look. DISMISS closes it.
  */
 @Composable
 private fun AlarmPreview(graph: AppGraph, roomId: String) {
     val activity = LocalContext.current as? Activity
-    var kind by remember {
-        mutableStateOf(
-            when (activity?.intent?.getStringExtra("preview_alarm")) {
-                "fire" -> AlarmKind.FIRE
-                "intruder" -> AlarmKind.INTRUDER
-                else -> null
-            },
-        )
+    var showPreview by remember {
+        mutableStateOf(activity?.intent?.getStringExtra("preview_alarm") == "intruder")
     }
     val started = remember { System.currentTimeMillis() - 42_000L }
-    when (kind) {
-        AlarmKind.FIRE -> AlarmFullScreen(
-            kind = AlarmKind.FIRE,
-            heading = stringResource(R.string.fire_alert_heading),
-            message = stringResource(R.string.fire_alert_text, roomId),
-            photoPath = null,
-            startedAtMillis = started,
-            detail = fireAlarmDetail(test = false, vocIndex = 214, noxIndex = 7),
-            onDismiss = { kind = null },
-        )
-        AlarmKind.INTRUDER -> {
-            // The newest stranger photo on this phone, if there is one.
-            val photo = remember {
-                graph.securityEventStore.events.value
-                    .sortedByDescending { it.startedAtMillis }
-                    .firstNotNullOfOrNull { e -> e.strangerPhoto?.let { graph.securityEventStore.photoFile(e.id, it) }?.takeIf { it.exists() } }
-                    ?.absolutePath
-            }
-            AlarmFullScreen(
-                kind = AlarmKind.INTRUDER,
-                heading = stringResource(R.string.cctv_alert_heading),
-                message = stringResource(R.string.cctv_alert_text, roomId),
-                photoPath = photo,
-                startedAtMillis = started,
-                detail = intruderAlarmDetail(0.31f),
-                onDismiss = { kind = null },
-            )
+    if (showPreview) {
+        // The newest stranger photo on this phone, if there is one.
+        val photo = remember {
+            graph.securityEventStore.events.value
+                .sortedByDescending { it.startedAtMillis }
+                .firstNotNullOfOrNull { e -> e.strangerPhoto?.let { graph.securityEventStore.photoFile(e.id, it) }?.takeIf { it.exists() } }
+                ?.absolutePath
         }
-        null -> Unit
+        AlarmFullScreen(
+            heading = stringResource(R.string.cctv_alert_heading),
+            message = stringResource(R.string.cctv_alert_text, roomId),
+            photoPath = photo,
+            startedAtMillis = started,
+            detail = intruderAlarmDetail(0.31f),
+            onDismiss = { showPreview = false },
+        )
     }
 }
-
-@Composable
-internal fun fireAlarmDetail(test: Boolean, vocIndex: Int?, noxIndex: Int?): String =
-    if (test) {
-        stringResource(R.string.fire_alert_reason_test)
-    } else {
-        stringResource(R.string.fire_alert_reason, vocIndex?.toString() ?: "--", noxIndex?.toString() ?: "--")
-    }
 
 @Composable
 internal fun intruderAlarmDetail(score: Float?): String =
@@ -257,7 +207,7 @@ internal fun intruderAlarmDetail(score: Float?): String =
     }
 
 /**
- * Full-screen alarm page (fire or intruder) on a dark backdrop that breathes in the alarm colour, with
+ * Full-screen intruder alarm page on a dark backdrop that breathes in the alarm colour, with
  * a slow siren beam sweeping round and a pulsing red edge.
  *  - An emblem with radar rings, the heading, a live clock (the digits roll as they change; always the
  *    24-hour clock, the phone's current time and date), when it started and how long it has rung, and the reason.
@@ -270,7 +220,6 @@ internal fun intruderAlarmDetail(score: Float?): String =
  */
 @Composable
 internal fun AlarmFullScreen(
-    kind: AlarmKind,
     heading: String,
     message: String,
     photoPath: String?,
@@ -285,7 +234,7 @@ internal fun AlarmFullScreen(
         onDispose { view.keepScreenOn = false }
     }
     BackHandler {} // only DISMISS stops the alarm
-    val theme = if (kind == AlarmKind.FIRE) FireTheme else IntruderTheme
+    val theme = IntruderTheme
     // Status and navigation bars in the alarm's dark colour (not the app's white) while it shows.
     val activity = context as? Activity
     DisposableEffect(activity, theme) {
@@ -455,8 +404,7 @@ internal fun AlarmFullScreen(
     }
     // Just above DISMISS: the property management has been told (small logo on the left).
     val management: @Composable (Modifier) -> Unit = { modifier ->
-        // Fire alert: bigger (it has no photo, so there is room).
-        ManagementAlertedLine(stringResource(R.string.alarm_management_alerted), modifier, large = kind == AlarmKind.FIRE)
+        ManagementAlertedLine(stringResource(R.string.alarm_management_alerted), modifier)
     }
     val dismiss: @Composable (Modifier) -> Unit = { modifier ->
         // Slimmer than before, so the captured photo gets more room.

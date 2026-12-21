@@ -19,8 +19,6 @@ class ReWattApplication : Application() {
         TemperatureAdjust.init(this)
         SirenVolume.init(this)
         appGraph = AppGraph(this)
-        // Fire detection is always on whenever SGP41 gas data arrives (no-op for modules without it).
-        appGraph.fireMonitor.start()
         // Link the Room 1 lights' smart plug straight away, so the lights icon is ready when the app opens.
         appGraph.tapoLink
 

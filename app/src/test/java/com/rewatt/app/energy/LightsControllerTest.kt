@@ -218,24 +218,11 @@ class LightsControllerTest {
     }
 
     @Test
-    fun roomCountUsesTheCameraFirstThenTheRadar() {
-        // Live view running: the camera's headcount decides (even if the radar disagrees).
-        assertEquals(0, LightsController.roomCount(liveCount = 0, radarOccupied = true))
-        assertEquals(2, LightsController.roomCount(liveCount = 2, radarOccupied = false))
-        // No live view, module plugged in: the radar decides.
-        assertEquals(0, LightsController.roomCount(liveCount = null, radarOccupied = false))
-        assertEquals(1, LightsController.roomCount(liveCount = null, radarOccupied = true))
-        // Neither: unknown, so Auto-off waits.
-        assertNull(LightsController.roomCount(liveCount = null, radarOccupied = null))
-    }
-
-    @Test
-    fun autoOffWorksFromTheRadarAloneWhenTheCameraViewIsOff() {
-        val empty = LightsController.roomCount(liveCount = null, radarOccupied = false)
+    fun autoOffWaitsWhileTheHeadcountIsUnknown() {
+        // No live view (another tab, screen off): no headcount, so the room never counts as empty.
         val offAt = LightsController.EMPTY_MS + LightsController.COUNTDOWN_MS
-        val s = run(lightsOnAutoOff, 0, offAt, liveCount = empty, camera = null)
-        assertEquals(false, s.lightsOn)
-        assertEquals(LightsChange.Reason.AUTO_OFF, s.lastChange?.reason)
+        val s = run(lightsOnAutoOff, 0, offAt * 2, liveCount = null, camera = null)
+        assertEquals(true, s.lightsOn)
     }
 
     @Test

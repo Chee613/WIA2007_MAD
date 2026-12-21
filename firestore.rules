@@ -2,25 +2,38 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Username→email lookup: readable without auth so sign-in works on a fresh
-    // device before the user is authenticated. Writable only by signed-in users
-    // (during sign-up the account already exists at write time).
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/rewatt_users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Username→email lookup used by the original reWatt app (same Firebase project).
     match /rewatt_usernames/{username} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if signedIn();
     }
 
-    // User profile document
+    // User profile: { name, email, role: 'user' | 'admin', createdAt }.
+    // - Anyone signed in reads their own profile; admins read every profile (Settings → Users).
+    // - A new profile must start as 'user', so nobody can sign up as an admin.
+    // - Users may edit their own profile but never their own role; only an admin changes roles.
     match /rewatt_users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid &&
+        request.resource.data.role == 'user';
+      allow update: if isAdmin() ||
+        (signedIn() && request.auth.uid == uid &&
+          request.resource.data.role == resource.data.role);
+      allow delete: if isAdmin();
     }
 
-    // Per-device space names and any other user subcollections
+    // Per-device space names and any other user subcollections.
     match /rewatt_users/{uid}/{subcollection=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if signedIn() && request.auth.uid == uid;
     }
-
-    // Room sensor data is now stored under rewatt_users/{uid}/rooms/... and is
-    // covered by the rewatt_users/{uid}/{subcollection=**} rule above.
   }
 }

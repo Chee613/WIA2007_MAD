@@ -1,4 +1,0 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/((?!assets/|cctv/|logo\\.png).*)", "destination": "/index.html" }]
-}

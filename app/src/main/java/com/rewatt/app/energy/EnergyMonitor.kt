@@ -13,7 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Occupancy checks for the ENERGY tab, run whenever [EnergyStateHolder.requestCheck] is called
- * (nothing calls it yet — the triggers are being replaced; the mmWave does not drive it):
+ * (nothing calls it yet — the triggers are being replaced):
  *
  *  ENTER → "Movement detected" banner → photo right away → YOLO headcount.
  *  EXIT  → "No movement detected" banner → photo → YOLO headcount.

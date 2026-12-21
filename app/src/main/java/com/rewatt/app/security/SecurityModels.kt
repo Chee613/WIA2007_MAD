@@ -122,7 +122,7 @@ data class SecurityUiState(
     val alarmPhotoName: String? = null,
     val alarmScore: Float? = null,
     val statusMessage: String? = null,
-    /** Live face check: true while the radar-woken stream runs, with its tracked faces and speed. */
+    /** Live face check: true while the camera face-check stream runs, with its tracked faces and speed. */
     val liveActive: Boolean = false,
     val liveFaces: List<LiveFaceUi> = emptyList(),
     val liveFps: Float? = null,

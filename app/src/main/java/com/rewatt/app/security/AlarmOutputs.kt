@@ -20,17 +20,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive as coroutineActive
 import kotlinx.coroutines.launch
 
-enum class AlarmReason { INTRUDER, FIRE }
+enum class AlarmReason { INTRUDER }
 
 /**
- * Alarm SOUND on/off: the siren (intruder and fire) and the spoken "You are being recorded".
+ * Alarm SOUND on/off: the intruder siren and the spoken "You are being recorded".
  * Set to false to mute them while testing; the alarm screen, pop-ups, vibration, torch strobe and
  * evidence are unaffected either way.
  */
 const val ALARM_SOUND_ON = true
 
 /**
- * Physical alarm outputs shared by the intruder and fire alarms: max ALARM-stream volume (restored
+ * Physical alarm outputs used by the intruder alarm: max ALARM-stream volume (restored
  * afterwards), a looping synthesised siren, vibration and a torch strobe. Reference-counted by
  * [AlarmReason], so everything keeps going until every active alarm has been dismissed.
  * All methods must be called on the main thread.

@@ -35,11 +35,11 @@ import kotlinx.coroutines.launch
  * independent features that share one [CameraCaptureController]:
  *
  * - **Occupancy perception**: loads YOLO (shared through [AppGraph.yoloDetector] with the live
- *   headcount on the camera preview, [LiveHeadcount]) and runs the ENERGY flow, which takes a photo
- *   when the radar sees someone enter / leave. Results go to [PerceptionStateHolder] (dashboard) and
+ *   headcount on the camera preview, [LiveHeadcount]) and runs the ENERGY flow (live headcount on the
+ *   camera preview). Results go to [PerceptionStateHolder] (dashboard) and
  *   [TelemetryRepository] (sync).
- * - **CCTV security** ([IntrusionMonitor]): while Armed, radar motion opens events that record video
- *   and check faces against FAMILY.
+ * - **CCTV security** ([IntrusionMonitor]): while Armed, the camera watches for people,
+ *   records events and checks faces against FAMILY.
  *
  * The service stops only when both are off.
  */
@@ -119,8 +119,7 @@ class CameraCaptureService : LifecycleService() {
         ensureController()
         loadDetectors()
         // No scheduled photos: the headcount runs live on the camera preview. Photos are only taken
-        // by "Capture Now" (ACTION_CAPTURE_NOW) or the ENERGY flow when the radar sees someone enter
-        // / leave. Clear any alarm still pending from the old 10-minute schedule.
+        // by "Capture Now" (ACTION_CAPTURE_NOW) or the ENERGY flow. Clear any alarm still pending from the old 10-minute schedule.
         runCatching { alarmManager.cancel(capturePendingIntent()) }
         energyMonitor = EnergyMonitor(
             scope = serviceScope,
@@ -198,7 +197,7 @@ class CameraCaptureService : LifecycleService() {
             },
         ).also {
             it.attach(this)
-            appGraph.torchRouter.controller = it // fire strobe goes through CameraX while we hold the camera
+            appGraph.torchRouter.controller = it // alarm strobe goes through CameraX while we hold the camera
         }
     }
 
@@ -258,7 +257,6 @@ class CameraCaptureService : LifecycleService() {
             controllerProvider = { cameraController },
             yoloProvider = { yoloDetector },
             perceptionActive = { started },
-            telemetryRepository = telemetryRepository,
             recognizer = appGraph.faceRecognizer,
             eventStore = appGraph.securityEventStore,
             settings = appGraph.securitySettings,

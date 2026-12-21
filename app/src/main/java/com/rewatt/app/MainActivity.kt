@@ -16,10 +16,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.rewatt.app.data.UserRole
 import com.rewatt.app.perception.CaptureStartSource
 import com.rewatt.app.perception.PerceptionViewModel
 import com.rewatt.app.perception.PerceptionViewModelFactory
 import com.rewatt.app.security.InAppAlarmOverlay
+import com.rewatt.app.ui.auth.AccountMenu
+import com.rewatt.app.ui.auth.AuthScreen
+import com.rewatt.app.ui.auth.AuthState
+import com.rewatt.app.ui.auth.AuthViewModel
+import com.rewatt.app.ui.auth.AuthViewModelFactory
+import com.rewatt.app.ui.auth.UsersSection
 import com.rewatt.app.ui.SetupGuideDialog
 import com.rewatt.app.ui.security.SecuritySettingsSection
 import com.rewatt.app.ui.security.SecurityHistorySection
@@ -74,6 +86,10 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private val authViewModel: AuthViewModel by viewModels {
+        AuthViewModelFactory((application as ReWattApplication).appGraph.authRepository)
+    }
+
     private val sensorViewModel: SensorViewModel by viewModels {
         val graph = (application as ReWattApplication).appGraph
         SensorViewModelFactory(
@@ -95,7 +111,7 @@ class MainActivity : AppCompatActivity() {
     /**
      * Debug builds only, for testing from a laptop without touching the phone:
      * `--ez front_camera true` puts the live view on the front camera;
-     * `--es test_alarm fire` sounds a TEST fire alarm after 4 s (once the camera is up).
+     * `--ez test_alarm true` sounds a TEST intruder alarm after 4 s (once the camera is up).
      */
     private fun debugTestHooks() {
         if (!BuildConfig.DEBUG) return
@@ -103,10 +119,10 @@ class MainActivity : AppCompatActivity() {
         if (intent.getBooleanExtra("front_camera", false) && !graph.livePreviewHub.frontCamera.value) {
             graph.livePreviewHub.toggleCamera()
         }
-        if (intent.getStringExtra("test_alarm") == "fire") {
+        if (intent.getBooleanExtra("test_alarm", false)) {
             lifecycleScope.launch {
                 delay(4_000)
-                graph.fireMonitor.alarm.trigger(vocIndex = null, noxIndex = null, test = true)
+                securityViewModel.testAlarm()
             }
         }
         // Opens the newest event's report (use with open_tab security).
@@ -141,7 +157,6 @@ class MainActivity : AppCompatActivity() {
                 val uiState by sensorViewModel.uiState.collectAsStateWithLifecycle()
                 val securityState by securityViewModel.state.collectAsStateWithLifecycle()
                 val appGraph = (application as ReWattApplication).appGraph
-                val fireAlarm by appGraph.fireMonitor.alarm.state.collectAsStateWithLifecycle()
                 val energyState by appGraph.energyStateHolder.state.collectAsStateWithLifecycle()
                 val lightsState by appGraph.lightsController.state.collectAsStateWithLifecycle()
                 val previewZoom by appGraph.livePreviewHub.zoomRatio.collectAsStateWithLifecycle()
@@ -161,84 +176,95 @@ class MainActivity : AppCompatActivity() {
                     SirenVolumeSection(onTest = appGraph.alarmOutputs::previewSiren)
                 }
 
-                SensorScreen(
-                    uiState = uiState,
-                    onScanUsb = ::startUsbService,
-                    onStartPerception = ::requestPerceptionPermissionsThenStart,
-                    onStopPerception = perceptionViewModel::stopPerception,
-                    onDebugCapture = perceptionViewModel::captureNow,
-                    onSendPhotoMqtt = sensorViewModel::publishCurrentPhoto,
-                    onUpdateMqttConfig = sensorViewModel::updateMqttConfig,
-                    onOpenSetupGuide = { showSetupGuide = true },
-                    securityState = securityState,
-                    fireAlarmState = fireAlarm,
-                    energyState = energyState,
-                    onLivePreviewSurface = onLivePreviewSurface,
-                    onLiveFrame = appGraph.liveHeadcount::analyze,
-                    previewZoom = previewZoom,
-                    onPreviewZoom = appGraph.livePreviewHub::zoomBy,
-                    onDismissPhoto = { appGraph.energyStateHolder.update { it.copy(photoPinned = false) } },
-                    lightsState = lightsState,
-                    lightsController = appGraph.lightsController,
-                    securityParts = SecurityTabParts(
-                        armed = securityState.armed,
-                        side = { compact ->
-                            SecuritySidePanel(
-                                viewModel = securityViewModel,
-                                onRequestArm = ::requestSecurityPermissionsThenArm,
-                                compact = compact,
-                            )
-                        },
-                        below = { compact -> SecurityHistorySection(securityViewModel, compact) },
-                    ),
-                    settingsSecurityContent = { extrasAtBottom ->
-                        SecuritySettingsSection(
-                            viewModel = securityViewModel,
-                            onRequestMicrophone = { securityCameraPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                            onRequestCamera = { securityCameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                            onTestFireAlarm = { appGraph.fireMonitor.alarm.trigger(vocIndex = null, noxIndex = null, test = true) },
-                            aboveStrictness = {
-                                // Portrait: here, above Match strictness. Landscape: at the page bottom instead.
-                                if (!extrasAtBottom) {
-                                    temperatureSection()
-                                    sirenVolumeSection()
-                                }
+                // Sign-in gate: the camera and alarm keep running on the phone; only the screens need an account.
+                val authState by authViewModel.state.collectAsStateWithLifecycle()
+                val authForm by authViewModel.form.collectAsStateWithLifecycle()
+                when (val auth = authState) {
+                    AuthState.SignedOut -> AuthScreen(
+                        form = authForm,
+                        onSignIn = authViewModel::signIn,
+                        onSignUp = authViewModel::signUp,
+                        onForgotPassword = authViewModel::sendPasswordReset,
+                        onClearMessages = authViewModel::clearMessages,
+                    )
+                    AuthState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    is AuthState.SignedIn -> {
+                        val profile = auth.profile
+                        SensorScreen(
+                            headerAction = { AccountMenu(profile, onSignOut = authViewModel::signOut) },
+                            showSettings = profile.role == UserRole.ADMIN,
+                            settingsUsersContent = { UsersSection(authViewModel, me = profile) },
+                            uiState = uiState,
+                            onScanUsb = ::startUsbService,
+                            onStartPerception = ::requestPerceptionPermissionsThenStart,
+                            onStopPerception = perceptionViewModel::stopPerception,
+                            onDebugCapture = perceptionViewModel::captureNow,
+                            onSendPhotoMqtt = sensorViewModel::publishCurrentPhoto,
+                            onUpdateMqttConfig = sensorViewModel::updateMqttConfig,
+                            onOpenSetupGuide = { showSetupGuide = true },
+                            securityState = securityState,
+                            energyState = energyState,
+                            onLivePreviewSurface = onLivePreviewSurface,
+                            onLiveFrame = appGraph.liveHeadcount::analyze,
+                            previewZoom = previewZoom,
+                            onPreviewZoom = appGraph.livePreviewHub::zoomBy,
+                            onDismissPhoto = { appGraph.energyStateHolder.update { it.copy(photoPinned = false) } },
+                            lightsState = lightsState,
+                            lightsController = appGraph.lightsController,
+                            securityParts = SecurityTabParts(
+                                armed = securityState.armed,
+                                side = { compact ->
+                                    SecuritySidePanel(
+                                        viewModel = securityViewModel,
+                                        onRequestArm = ::requestSecurityPermissionsThenArm,
+                                        compact = compact,
+                                    )
+                                },
+                                below = { compact -> SecurityHistorySection(securityViewModel, compact) },
+                            ),
+                            settingsSecurityContent = { extrasAtBottom ->
+                                SecuritySettingsSection(
+                                    viewModel = securityViewModel,
+                                    onRequestMicrophone = { securityCameraPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                                    onRequestCamera = { securityCameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                                    aboveStrictness = {
+                                        // Portrait: here, above Match strictness. Landscape: at the page bottom instead.
+                                        if (!extrasAtBottom) {
+                                            temperatureSection()
+                                            sirenVolumeSection()
+                                        }
+                                    },
+                                )
                             },
+                            settingsSmartPlugContent = { SmartPlugSettingsSection(appGraph.tapoLink) },
+                            settingsTemperatureContent = temperatureSection,
+                            settingsSirenVolumeContent = sirenVolumeSection,
+                            onAlarmLongPress = securityViewModel::soundIntruderAlarm,
                         )
-                    },
-                    settingsSmartPlugContent = { SmartPlugSettingsSection(appGraph.tapoLink) },
-                    settingsTemperatureContent = temperatureSection,
-                    settingsSirenVolumeContent = sirenVolumeSection,
-                    onAlarmLongPress = { fire ->
-                        if (fire) {
-                            // The module's current gas reading on the alert ("--" without the module).
-                            val gas = uiState.sensorState.latestGas
-                            appGraph.fireMonitor.alarm.trigger(gas?.vocIndex, gas?.noxIndex, test = false, publish = false)
-                        } else {
-                            securityViewModel.soundIntruderAlarm()
-                        }
-                    },
-                )
 
-                // Fire / intruder alarm: in-app full-screen page on top of everything (no extra
-                // activity → no lag before the siren; follows the current orientation).
-                InAppAlarmOverlay(appGraph)
-
-                if (showSetupGuide) {
-                    SetupGuideDialog(onDismiss = { name ->
-                        showSetupGuide = false
-                        appPrefs.edit().putBoolean(KEY_SETUP_GUIDE_SEEN, true).apply()
-                        if (name != null) {
-                            sensorViewModel.updateMqttConfig(
-                                sensorViewModel.mqttRepository.host,
-                                sensorViewModel.mqttRepository.port,
-                                sensorViewModel.mqttRepository.username,
-                                sensorViewModel.mqttRepository.password,
-                                name,
-                            )
+                        if (showSetupGuide) {
+                            SetupGuideDialog(onDismiss = { name ->
+                                showSetupGuide = false
+                                appPrefs.edit().putBoolean(KEY_SETUP_GUIDE_SEEN, true).apply()
+                                if (name != null) {
+                                    sensorViewModel.updateMqttConfig(
+                                        sensorViewModel.mqttRepository.host,
+                                        sensorViewModel.mqttRepository.port,
+                                        sensorViewModel.mqttRepository.username,
+                                        sensorViewModel.mqttRepository.password,
+                                        name,
+                                    )
+                                }
+                            })
                         }
-                    })
+                    }
                 }
+
+                // Intruder alarm: in-app full-screen page on top of everything, signed in or not (no
+                // extra activity → no lag before the siren; follows the current orientation).
+                InAppAlarmOverlay(appGraph)
             }
         }
     }

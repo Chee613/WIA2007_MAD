@@ -1,4 +1,4 @@
-package com.rewatt.app.safety
+package com.rewatt.app.security
 
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
@@ -8,7 +8,7 @@ import com.rewatt.app.perception.CameraCaptureController
 import com.rewatt.app.perception.LivePreviewHub
 
 /**
- * Torch for alarm strobes that may fire while no CCTV session holds the camera (e.g. a fire).
+ * Torch for alarm strobes that may sound while no CCTV session holds the camera (e.g. the test alarm).
  * When the camera service has a camera with a torch bound (the back one), the torch must go through
  * CameraX ([CameraCaptureController.setAlarmTorch], which still respects the occupancy-photo torch
  * suppression); with no camera open, the back torch is driven directly with the flashlight API.

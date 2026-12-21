@@ -13,9 +13,6 @@ import com.rewatt.app.perception.LiveHeadcount
 import com.rewatt.app.perception.LivePreviewHub
 import com.rewatt.app.perception.PerceptionStateHolder
 import com.rewatt.app.perception.YoloDetector
-import com.rewatt.app.safety.FireAlarm
-import com.rewatt.app.safety.FireMonitor
-import com.rewatt.app.safety.TorchRouter
 import com.rewatt.app.security.AlarmOutputs
 import com.rewatt.app.security.DeterrentVoice
 import com.rewatt.app.security.FaceRecognizer
@@ -26,6 +23,7 @@ import com.rewatt.app.security.SecurityEventStore
 import com.rewatt.app.security.SecuritySettings
 import com.rewatt.app.security.SecurityStateHolder
 import com.rewatt.app.security.SecurityTestCheck
+import com.rewatt.app.security.TorchRouter
 
 class AppGraph(context: Context) {
     private val appContext = context.applicationContext
@@ -116,7 +114,7 @@ class AppGraph(context: Context) {
         SecurityTestCheck(appContext, faceRecognizer, securitySettings, securityStateHolder)
     }
 
-    /** Siren / volume / vibration / strobe shared by the intruder and fire alarms. */
+    /** Siren / volume / vibration / strobe used by the intruder alarm. */
     val alarmOutputs: AlarmOutputs by lazy {
         AlarmOutputs(appContext)
     }
@@ -125,15 +123,8 @@ class AppGraph(context: Context) {
         IntrusionAlarm(securityStateHolder, intrusionNotifier, deterrentVoice, alarmOutputs)
     }
 
-    // ── Fire (optional SGP41 gas sensor) ──
+    // Torch for the alarm strobe (goes through CameraX while the camera service holds the camera).
     val torchRouter: TorchRouter by lazy {
         TorchRouter(appContext, livePreviewHub)
-    }
-
-    val fireMonitor: FireMonitor by lazy {
-        FireMonitor(
-            telemetryRepository = telemetryRepository,
-            alarm = FireAlarm(alarmOutputs, intrusionNotifier, torchRouter, mqttSyncRepository),
-        )
     }
 }
