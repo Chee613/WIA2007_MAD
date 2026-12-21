@@ -18,10 +18,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** What a signed-in account may do. Stored as "user" / "admin" in `rewatt_users/{uid}.role`. */
 enum class UserRole(val firestoreValue: String) {
-    /** Views the ENERGY and SECURITY tabs, switches the lights and arms the camera. */
+    /** Views the ENERGY and SECURITY tabs, turns worker alerts on or off and arms the camera. */
     USER("user"),
 
-    /** Everything a user can do, plus SETTINGS: faces, MQTT, smart plug and user management. */
+    /** Everything a user can do, plus SETTINGS: faces, MQTT, Telegram alerts and user management. */
     ADMIN("admin");
 
     companion object {

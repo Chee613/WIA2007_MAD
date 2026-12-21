@@ -19,8 +19,6 @@ class ReWattApplication : Application() {
         TemperatureAdjust.init(this)
         SirenVolume.init(this)
         appGraph = AppGraph(this)
-        // Link the Room 1 lights' smart plug straight away, so the lights icon is ready when the app opens.
-        appGraph.tapoLink
 
         // Default the app to English until the user explicitly picks a language in Settings,
         // regardless of the device's system locale (we don't auto-switch to Malay).

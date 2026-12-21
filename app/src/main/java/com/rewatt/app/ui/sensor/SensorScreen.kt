@@ -13,6 +13,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -230,7 +231,7 @@ fun SensorScreen(
     /** Live headcount: called with each frame the camera box is showing (see [LivePreview]). */
     onLiveFrame: (suspend (Bitmap) -> Unit)? = null,
     onDismissPhoto: () -> Unit = {},
-    /** Room lights + aircond (Room card icons, Schedule / Auto-off, occupancy-card countdown). */
+    /** Room lights + aircond (Room card icons, Test alert / Alerts, occupancy-card countdown). */
     lightsState: LightsState = LightsState(),
     lightsController: LightsController? = null,
     /** Real camera zoom ratio shown on the live previews; pinch calls [onPreviewZoom] with a factor. */
@@ -257,7 +258,6 @@ fun SensorScreen(
     LaunchedEffect(showSettings) {
         if (!showSettings && selectedTab == StitchTab.SETTINGS) selectedTab = StitchTab.ENERGY
     }
-    var landscapeScheduleOpen by remember { mutableStateOf(false) }
 
     // Every tab follows the phone into landscape.
     val activity = LocalContext.current.findActivity()
@@ -295,13 +295,13 @@ fun SensorScreen(
                     if (it != selectedTab) PreviewFrameCache.captureAll()
                     selectedTab = it
                 },
-                // Landscape ENERGY has no Room card: its Schedule / Auto-off sit beside the menu.
+                // Landscape ENERGY has no Room card: its Test alert / Alerts buttons sit beside the menu.
                 leading = if (landscape && selectedTab == StitchTab.ENERGY && lightsController != null) {
                     {
                         LightsMenuPill(
                             lights = lightsState,
-                            onOpenSchedule = { landscapeScheduleOpen = true },
-                            onToggleAutoOff = { lightsController.setAutoOff(!lightsState.autoOff) },
+                            onTestAlert = { lightsController.requestTestAlert() },
+                            onToggleAlerts = { lightsController.setAlertsOn(!lightsState.alertsOn) },
                         )
                     }
                 } else {
@@ -366,9 +366,6 @@ fun SensorScreen(
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
-    }
-    if (landscapeScheduleOpen && lightsController != null) {
-        LightsScheduleSheet(lights = lightsState, controller = lightsController, onDismiss = { landscapeScheduleOpen = false })
     }
 }
 
@@ -666,8 +663,8 @@ private fun CameraTabs(
     // Module not attached: "--" (never the last reading frozen on screen).
     val tempAvailable = temp != null && usbConnected
     val humAvailable = hum != null && usbConnected
-    // The lights icon shows while the smart plug is linked.
-    val showLights = lightsState.plugLinked
+    // The lights icon shows once the camera has read the room's light level.
+    val showLights = lightsState.lightsOn != null
     val liveCount = uiState.perceptionState.liveCount(uiState.nowMillis)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -744,7 +741,6 @@ private fun CameraTabs(
                             energy = energyState,
                             nowMillis = uiState.nowMillis,
                             lights = lightsState,
-                            onToggleLights = { lightsController?.switchLights(lightsState.lightsOn != true) },
                             onToggleAircond = { lightsController?.toggleAircond() },
                             onToggleFan = { lightsController?.toggleFan() },
                             liveCount = liveCount,
@@ -838,7 +834,7 @@ private val ROOM_CARD_START = 18.dp
 /**
  * Room card (turns light red while CCTV is Armed): a surface ceiling light flush with the card's top
  * edge above the room name (tap to switch; lit, it brightens the card), then the room name, node code,
- * CCTV shield, aircond and fan pills, and the Schedule and Auto-off buttons on the right.
+ * CCTV shield, aircond and fan pills, and the Test alert and Alerts buttons on the right.
  */
 @Composable
 private fun RoomCard(
@@ -846,14 +842,13 @@ private fun RoomCard(
     securityState: SecurityUiState,
     lights: LightsState,
     lightsController: LightsController?,
-    /** Show the ceiling light: the smart plug is linked. */
-    showLights: Boolean = lights.plugLinked,
+    /** Show the ceiling light: the camera has read the light level. */
+    showLights: Boolean = lights.lightsOn != null,
 ) {
     val armed = securityState.armed
-    var scheduleOpen by remember { mutableStateOf(false) }
     // The room's ceiling light sits flush with the card's top edge above the room name; when it is on
     // the whole card lights up.
-    // No smart plug linked: the light (and its glow) isn't shown at all; the card keeps its size.
+    // Before the camera's first light reading the light (and its glow) isn't shown; the card keeps its size.
     val glow = lightGlow(lights.lightsOn.takeIf { showLights })
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -870,19 +865,14 @@ private fun RoomCard(
                     lightBottomY = CEILING_LIGHT_DRAWN_HEIGHT,
                 ),
         ) {
-            // Tap the light to switch it (through the smart plug).
+            // The light shows what the camera sees (read-only: the app alerts a worker, it doesn't switch it).
             if (showLights) {
                 CeilingLight(
                     on = lights.lightsOn,
                     glow = glow,
                     modifier = Modifier
                         .padding(start = ROOM_CARD_START)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Switch,
-                            onClickLabel = if (lights.lightsOn == true) "Turn lights off" else "Turn lights on",
-                        ) { lightsController?.switchLights(lights.lightsOn != true) },
+                        .semantics { contentDescription = if (lights.lightsOn == true) "Lights on" else "Lights off" },
                 )
             }
             Row(
@@ -922,14 +912,11 @@ private fun RoomCard(
                 Spacer(Modifier.width(8.dp))
                 RoomLightsButtons(
                     lights = lights,
-                    onOpenSchedule = { scheduleOpen = true },
-                    onToggleAutoOff = { lightsController?.setAutoOff(!lights.autoOff) },
+                    onTestAlert = { lightsController?.requestTestAlert() },
+                    onToggleAlerts = { lightsController?.setAlertsOn(!lights.alertsOn) },
                 )
             }
         }
-    }
-    if (scheduleOpen && lightsController != null) {
-        LightsScheduleSheet(lights = lights, controller = lightsController, onDismiss = { scheduleOpen = false })
     }
 }
 
@@ -980,7 +967,6 @@ private fun SensorBoxesRow(
             energy = energyState,
             nowMillis = nowMillis,
             lights = lights,
-            onToggleLights = null,
             onToggleAircond = null,
             onToggleFan = null,
             liveCount = liveCount,
@@ -1135,7 +1121,7 @@ private fun SquareGaugeBox(
 }
 
 /**
- * Occupancy box: YOLO headcount + status. While the Auto-off countdown runs, the whole card turns into
+ * Occupancy box: YOLO headcount + status. While the worker-alert countdown runs, the whole card turns into
  * "LIGHTS OFF IN n s". [wide] (landscape, where there is no Room card): the lights + aircond icons sit
  * in a column on the right. (Landscape gives this box a slim 20% column, so count and status stay
  * stacked there too.)
@@ -1145,14 +1131,13 @@ private fun OccupancyCard(
     energy: EnergyUiState,
     nowMillis: Long,
     lights: LightsState,
-    onToggleLights: (() -> Unit)?,
     onToggleAircond: (() -> Unit)?,
     onToggleFan: (() -> Unit)?,
     liveCount: Int?,
     modifier: Modifier = Modifier,
     wide: Boolean = false,
-    /** Show the lights icon: the smart plug is linked. */
-    showLights: Boolean = lights.plugLinked,
+    /** Show the lights icon: the camera has read the light level. */
+    showLights: Boolean = lights.lightsOn != null,
 ) {
     // The live headcount on the preview when it is running; otherwise the last photo.
     val count: Int? = liveCount ?: energy.personCount
@@ -1258,11 +1243,10 @@ private fun OccupancyCard(
                         statusPill()
                     }
                 }
-                if (onToggleLights != null && onToggleAircond != null && onToggleFan != null) {
+                if (onToggleAircond != null && onToggleFan != null) {
                     Spacer(Modifier.width(8.dp))
                     LightsAndAircondColumn(
                         lights = lights,
-                        onToggleLights = onToggleLights,
                         onToggleAircond = onToggleAircond,
                         onToggleFan = onToggleFan,
                         showLights = showLights,
@@ -2319,7 +2303,7 @@ private fun StitchSettingsTab(
                     verticalAlignment = Alignment.Top,
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        // Room 1 lights: Tapo smart plug (backup login / IP), then MQTT
+                        // Worker alerts (Telegram), then MQTT
                         smartPlugContent()
                         mqttSection()
                         guideButton()

@@ -29,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Schedule
@@ -226,30 +228,20 @@ internal fun FanIcon(on: Boolean, modifier: Modifier = Modifier, size: Dp = 22.d
 }
 
 /**
- * The lights, aircond and fan icons, stacked (landscape occupancy card). Tapping an icon switches it
- * on ⇄ off. The lights icon shows only while the smart plug is linked ([showLights]; always in the demo).
+ * The lights, aircond and fan icons, stacked (landscape occupancy card). The lights icon shows what the
+ * camera sees (read-only); tapping aircond or fan marks it on ⇄ off.
  */
 @Composable
 internal fun LightsAndAircondColumn(
     lights: LightsState,
-    onToggleLights: () -> Unit,
     onToggleAircond: () -> Unit,
     onToggleFan: () -> Unit,
     modifier: Modifier = Modifier,
-    showLights: Boolean = lights.plugLinked,
+    showLights: Boolean = lights.lightsOn != null,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (showLights) {
-            BulbIcon(
-                on = lights.lightsOn,
-                size = 30.dp,
-                modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Switch,
-                    onClick = onToggleLights,
-                ),
-            )
+            BulbIcon(on = lights.lightsOn, size = 30.dp)
         }
         AircondIcon(
             on = lights.aircondOn,
@@ -479,39 +471,45 @@ internal fun RoomActionButton(
     }
 }
 
-/** The Schedule and Auto-off buttons of the Room card. */
+/** The Test alert and worker Alerts buttons of the Room card. */
 @Composable
-internal fun RoomLightsButtons(lights: LightsState, onOpenSchedule: () -> Unit, onToggleAutoOff: () -> Unit) {
+internal fun RoomLightsButtons(lights: LightsState, onTestAlert: () -> Unit, onToggleAlerts: () -> Unit) {
     val context = LocalContext.current
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         RoomActionButton(
-            label = "Schedule",
-            detail = lights.schedule?.let { "${if (it.turnOn) "ON" else "OFF"} ${formatTime(context, it.atMillis)}" } ?: "None",
-            icon = Icons.Outlined.Schedule,
-            active = lights.schedule != null,
+            label = "Test",
+            detail = lastAlertLabel(context, lights),
+            icon = Icons.AutoMirrored.Outlined.Send,
+            active = lights.lastAlertResult?.sent == true,
             activeColor = Color(0xFF4F46E5),
             activeBackground = Color(0xFFE0E7FF),
-            onClick = onOpenSchedule,
+            onClick = onTestAlert,
         )
         RoomActionButton(
-            label = "Auto-off",
-            detail = if (lights.autoOff) "ON" else "OFF",
-            icon = Icons.Outlined.Eco,
-            active = lights.autoOff,
+            label = "Alerts",
+            detail = if (lights.alertsOn) "ON" else "OFF",
+            icon = Icons.Outlined.NotificationsActive,
+            active = lights.alertsOn,
             activeColor = Color(0xFF15803D),
             activeBackground = Color(0xFFDCFCE7),
-            onClick = onToggleAutoOff,
+            onClick = onToggleAlerts,
         )
     }
 }
 
+/** "Sent 2:21 PM" after the last alert went out, "Failed" when it didn't, "Send" before the first. */
+private fun lastAlertLabel(context: android.content.Context, lights: LightsState): String {
+    val result = lights.lastAlertResult ?: return "Send"
+    return if (result.sent) "Sent ${formatTime(context, result.atMillis)}" else "Failed"
+}
+
 /**
- * Landscape ENERGY: Schedule and Auto-off as a small floating pill just left of the menu, styled like
+ * Landscape ENERGY: Test alert and worker Alerts as a small floating pill just left of the menu, styled like
  * the menu's tabs (icon over a short label). Active: the button fills with its colour (indigo /
- * green) and the label shows the state ("OFF 21:30", "AUTO-OFF ON").
+ * green) and the label shows the state ("SENT 2:21 PM", "ALERTS ON").
  */
 @Composable
-internal fun LightsMenuPill(lights: LightsState, onOpenSchedule: () -> Unit, onToggleAutoOff: () -> Unit) {
+internal fun LightsMenuPill(lights: LightsState, onTestAlert: () -> Unit, onToggleAlerts: () -> Unit) {
     val context = LocalContext.current
     Row(
         modifier = Modifier
@@ -519,20 +517,20 @@ internal fun LightsMenuPill(lights: LightsState, onOpenSchedule: () -> Unit, onT
             .floatingPill(),
     ) {
         LightsMenuButton(
-            label = lights.schedule?.let { "${if (it.turnOn) "ON" else "OFF"} ${formatTime(context, it.atMillis)}" } ?: "SCHEDULE",
-            icon = Icons.Outlined.Schedule,
-            active = lights.schedule != null,
+            label = lastAlertLabel(context, lights).uppercase().let { if (it == "SEND") "TEST" else it },
+            icon = Icons.AutoMirrored.Outlined.Send,
+            active = lights.lastAlertResult?.sent == true,
             activeColor = Color(0xFF4F46E5),
             activeBackground = Color(0xFFE0E7FF),
-            onClick = onOpenSchedule,
+            onClick = onTestAlert,
         )
         LightsMenuButton(
-            label = if (lights.autoOff) "AUTO-OFF ON" else "AUTO-OFF",
-            icon = Icons.Outlined.Eco,
-            active = lights.autoOff,
+            label = if (lights.alertsOn) "ALERTS ON" else "ALERTS",
+            icon = Icons.Outlined.NotificationsActive,
+            active = lights.alertsOn,
             activeColor = Color(0xFF15803D),
             activeBackground = Color(0xFFDCFCE7),
-            onClick = onToggleAutoOff,
+            onClick = onToggleAlerts,
         )
     }
 }
@@ -564,7 +562,7 @@ private fun LightsMenuButton(
     }
 }
 
-/** The occupancy card while the Auto-off countdown runs: "LIGHTS OFF IN 3 s". */
+/** The occupancy card while the alert countdown runs: "ALERT IN 8 s". */
 @Composable
 internal fun LightsOffCountdown(secondsLeft: Int, wide: Boolean) {
     Column(
@@ -577,7 +575,7 @@ internal fun LightsOffCountdown(secondsLeft: Int, wide: Boolean) {
             BulbIcon(on = true, size = 16.dp)
             Spacer(Modifier.width(4.dp))
             Text(
-                "LIGHTS OFF IN",
+                "ALERT IN",
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF92400E),
@@ -600,158 +598,6 @@ internal fun LightsOffCountdown(secondsLeft: Int, wide: Boolean) {
             Text("ROOM EMPTY", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309), maxLines = 1)
         }
     }
-}
-
-/**
- * Half-screen lights schedule (card style): switch the lights on or off later (in 15 min … 2 h, or at
- * a picked time). One pending schedule at a time; a new one replaces it. Switching them right now is a
- * tap on the lights icon, so it isn't repeated here.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun LightsScheduleSheet(lights: LightsState, controller: LightsController, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var laterOn by remember { mutableStateOf(lights.lightsOn != true) }
-    var pickingTime by remember { mutableStateOf(false) }
-    val halfScreen = (LocalConfiguration.current.screenHeightDp / 2).dp
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFFF9FAFB),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = halfScreen)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Title, current state and the pending schedule.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BulbIcon(on = lights.lightsOn, size = 30.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Lights schedule", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF09090B))
-                    Text(
-                        lights.schedule?.let { "Turns ${if (it.turnOn) "ON" else "OFF"} at ${formatTime(context, it.atMillis)}" }
-                            ?: "No schedule",
-                        fontSize = 12.sp,
-                        color = Color(0xFF6B7280),
-                    )
-                }
-                if (lights.schedule != null) {
-                    TextButton(onClick = controller::cancelSchedule) { Text("Cancel") }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xFFECEEEF))
-                    .padding(4.dp),
-            ) {
-                listOf(true to "Turn on", false to "Turn off").forEach { (on, label) ->
-                    val selected = laterOn == on
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) Color.White else Color.Transparent)
-                            .clickable(role = Role.RadioButton) { laterOn = on }
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            label,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) Color(0xFF09090B) else Color(0xFF6B7280),
-                        )
-                    }
-                }
-            }
-            val delays = listOf(15 to "In 15 min", 30 to "In 30 min", 60 to "In 1 hour", 120 to "In 2 hours")
-            delays.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEach { (minutes, label) ->
-                        ChoiceCard(
-                            onClick = {
-                                controller.schedule(laterOn, System.currentTimeMillis() + minutes * 60_000L)
-                                onDismiss()
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Column {
-                                Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF09090B))
-                                Text(
-                                    "${if (laterOn) "On" else "Off"} at ${formatTime(context, System.currentTimeMillis() + minutes * 60_000L)}",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF6B7280),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            ChoiceCard(onClick = { pickingTime = true }) {
-                Column {
-                    Text("Pick a time", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF09090B))
-                    Text("Turn ${if (laterOn) "on" else "off"} at a time you choose", fontSize = 11.sp, color = Color(0xFF6B7280))
-                }
-            }
-        }
-
-        if (pickingTime) {
-            val now = Calendar.getInstance()
-            val pickerState = rememberTimePickerState(
-                initialHour = now.get(Calendar.HOUR_OF_DAY),
-                initialMinute = now.get(Calendar.MINUTE),
-                is24Hour = android.text.format.DateFormat.is24HourFormat(context),
-            )
-            AlertDialog(
-                onDismissRequest = { pickingTime = false },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            controller.schedule(laterOn, nextOccurrence(pickerState.hour, pickerState.minute))
-                            pickingTime = false
-                            onDismiss()
-                        },
-                    ) { Text("Set") }
-                },
-                dismissButton = { TextButton(onClick = { pickingTime = false }) { Text("Cancel") } },
-                title = { Text("Turn ${if (laterOn) "on" else "off"} at") },
-                text = { TimePicker(state = pickerState) },
-            )
-        }
-    }
-}
-
-/** White rounded card; tappable when [onClick] is set. */
-@Composable
-private fun ChoiceCard(onClick: (() -> Unit)?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-    ) {
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { content() }
-    }
-}
-
-/** The next time the clock shows [hour]:[minute] (today, or tomorrow if that has passed). */
-private fun nextOccurrence(hour: Int, minute: Int): Long {
-    val at = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, hour)
-        set(Calendar.MINUTE, minute)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    if (at.timeInMillis <= System.currentTimeMillis()) at.add(Calendar.DAY_OF_MONTH, 1)
-    return at.timeInMillis
 }
 
 private fun formatTime(context: android.content.Context, millis: Long): String =

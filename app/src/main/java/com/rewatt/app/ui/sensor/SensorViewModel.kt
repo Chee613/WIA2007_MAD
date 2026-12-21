@@ -10,9 +10,11 @@ import com.rewatt.app.data.MqttState
 import com.rewatt.app.data.MqttSyncRepository
 import com.rewatt.app.data.SensorDashboardState
 import com.rewatt.app.data.TelemetryRepository
-import com.rewatt.app.energy.LightsChange
+import com.rewatt.app.energy.AlertResult
 import com.rewatt.app.energy.LightsController
-import com.rewatt.app.energy.LightsNotifier
+import com.rewatt.app.energy.TelegramAlerter
+import com.rewatt.app.energy.WasteAlert
+import com.rewatt.app.perception.LiveHeadcount
 import com.rewatt.app.perception.PerceptionStateHolder
 import com.rewatt.app.perception.PerceptionUiState
 import com.rewatt.app.usb.UsbConnectionStatus
@@ -23,7 +25,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -47,6 +48,8 @@ class SensorViewModel(
     val mqttRepository: MqttSyncRepository,
     val perceptionStateHolder: PerceptionStateHolder,
     private val lightsController: LightsController,
+    private val telegram: TelegramAlerter,
+    private val liveHeadcount: LiveHeadcount,
 ) : ViewModel() {
 
     private val nowMillisFlow = MutableStateFlow(System.currentTimeMillis())
@@ -72,29 +75,25 @@ class SensorViewModel(
         initialValue = SensorNodeUiState(),
     )
 
-    private val lightsNotifier = LightsNotifier(appContext)
-
     init {
-        // A notification only when the app switches the lights for real (Auto-off, Schedule, a tap, with
-        // the smart plug linked). The camera or the plug reporting a change just updates the icon.
-        // Skips the change already there at start.
+        // Each new alert (the room stayed empty with the lights on, or the Test button) goes to the worker
+        // on Telegram. Alerts raised before this screen opened (e.g. before a rotation) aren't sent again.
         viewModelScope.launch {
+            val alreadySeen = lightsController.state.value.pendingAlert?.seq ?: 0
             lightsController.state
-                .map { it.lastChange }
-                .distinctUntilChanged()
-                .drop(1)
+                .map { it.pendingAlert }
                 .filterNotNull()
-                .filter { it.reason != LightsChange.Reason.CAMERA && it.reason != LightsChange.Reason.PLUG }
-                .filter { lightsController.state.value.plugLinked }
-                .collect { lightsNotifier.notify(it, mqttRepository.roomId.ifBlank { "Room1" }) }
+                .filter { it.seq > alreadySeen }
+                .distinctUntilChanged()
+                .collect { sendAlert(it) }
         }
-        // Ticker loop: update time every second, step the lights (Auto-off / Schedule) and emit MQTT 1 Hz payload
+        // Ticker loop: update time every second, step the lights (worker alerts) and emit the MQTT 1 Hz payload
         viewModelScope.launch {
             while (true) {
                 val current = System.currentTimeMillis()
                 nowMillisFlow.value = current
                 val perception = perceptionStateHolder.state.value
-                // Auto-off's "is the room empty?": the camera's live headcount (null while the live view is off).
+                // Worker alerts' "is the room empty?": the camera's live headcount (null while the live view is off).
                 val people = perception.liveCount(current)
                 lightsController.tick(current, people, perception.lightsOn, perception.lightsReadAtMillis)
                 streamMqttTelemetry(current)
@@ -150,10 +149,8 @@ class SensorViewModel(
             // Live headcount on the preview when it is running; otherwise the last photo's count.
             put("personCount", perception.liveCount(now) ?: perception.personCount)
             put("lightsOn", perception.lightsOn)
-            // The lights as the app shows them (Auto-off / Schedule can switch them off), and Auto-off.
-            val lights = lightsController.state.value
-            put("lightsState", lights.lightsOn)
-            put("lightsAutoOff", lights.autoOff)
+            // Whether worker alerts are on for this room.
+            put("alertsOn", lightsController.state.value.alertsOn)
             put("temperatureC", latest?.temperatureC ?: 0.0)
             put("humidityPercent", latest?.humidityPercent ?: 0.0)
             put("exposureEv", perception.exposureEv)
@@ -161,6 +158,25 @@ class SensorViewModel(
         }
 
         mqttRepository.publishTelemetryJson(json.toString(), state.roomId)
+    }
+
+    private suspend fun sendAlert(alert: WasteAlert) {
+        val room = mqttRepository.roomId.ifBlank { "Room1" }
+        val clock = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+        val text = if (alert.test) {
+            "\u2705 reWatt test alert from $room.\nAlerts to this chat are working."
+        } else {
+            val since = alert.emptySinceMillis?.let { " since ${clock.format(java.util.Date(it))}" }.orEmpty()
+            "\u26A0\uFE0F Energy alert: $room\nThe lights are ON but nobody is in the room$since.\nPlease switch off the lights and air-conditioning."
+        }
+        val result = telegram.send(text, liveHeadcount.latestJpeg)
+        lightsController.alertFinished(
+            AlertResult(
+                atMillis = System.currentTimeMillis(),
+                sent = result.isSuccess,
+                message = result.exceptionOrNull()?.message ?: "Worker alerted",
+            ),
+        )
     }
 }
 
@@ -170,9 +186,11 @@ class SensorViewModelFactory(
     private val mqttRepository: MqttSyncRepository,
     private val perceptionStateHolder: PerceptionStateHolder,
     private val lightsController: LightsController,
+    private val telegram: TelegramAlerter,
+    private val liveHeadcount: LiveHeadcount,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        return SensorViewModel(appContext, telemetryRepository, mqttRepository, perceptionStateHolder, lightsController) as T
+        return SensorViewModel(appContext, telemetryRepository, mqttRepository, perceptionStateHolder, lightsController, telegram, liveHeadcount) as T
     }
 }

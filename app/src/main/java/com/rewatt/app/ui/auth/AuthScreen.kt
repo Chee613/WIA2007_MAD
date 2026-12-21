@@ -312,8 +312,8 @@ private fun RoleNote() {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RoleLine(Icons.Outlined.Person, "User: view energy and security, switch lights, arm the camera.")
-        RoleLine(Icons.Outlined.Shield, "Admin: also manages faces, devices and users.")
+        RoleLine(Icons.Outlined.Person, "User: view energy and security, test alerts, arm the camera.")
+        RoleLine(Icons.Outlined.Shield, "Admin: also manages faces, Telegram alerts and users.")
     }
 }
 

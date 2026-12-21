@@ -46,7 +46,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.rewatt.app.ui.sensor.SirenVolumeSection
-import com.rewatt.app.ui.sensor.SmartPlugSettingsSection
+import com.rewatt.app.ui.sensor.TelegramSettingsSection
 import androidx.compose.runtime.Composable
 import com.rewatt.app.ui.sensor.TemperatureAdjustSection
 import com.rewatt.app.usb.UsbConnectionStatus
@@ -98,6 +98,8 @@ class MainActivity : AppCompatActivity() {
             mqttRepository = graph.mqttSyncRepository,
             perceptionStateHolder = graph.perceptionStateHolder,
             lightsController = graph.lightsController,
+            telegram = graph.telegramAlerter,
+            liveHeadcount = graph.liveHeadcount,
         )
     }
 
@@ -132,9 +134,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Auto-off (the energy saver) is on every time the app is opened; a rotation keeps the user's choice.
+        // Worker alerts are on every time the app is opened; a rotation keeps the user's choice.
         if (savedInstanceState == null) {
-            (application as ReWattApplication).appGraph.lightsController.setAutoOff(true)
+            (application as ReWattApplication).appGraph.lightsController.setAlertsOn(true)
         }
         requestNotificationPermissionIfNeeded()
         perceptionViewModel.setPermissionState(
@@ -238,7 +240,7 @@ class MainActivity : AppCompatActivity() {
                                     },
                                 )
                             },
-                            settingsSmartPlugContent = { SmartPlugSettingsSection(appGraph.tapoLink) },
+                            settingsSmartPlugContent = { TelegramSettingsSection(appGraph.telegramAlerter, appGraph.lightsController) },
                             settingsTemperatureContent = temperatureSection,
                             settingsSirenVolumeContent = sirenVolumeSection,
                             onAlarmLongPress = securityViewModel::soundIntruderAlarm,

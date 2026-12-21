@@ -7,8 +7,8 @@
 <h1 align="center">reWatt — WIA2007 Mobile Application Development</h1>
 
 <p align="center">
-  A phone app for Universiti Malaya that cuts wasted electricity in empty rooms<br>
-  and keeps them safe with an on-device security camera. No extra hardware needed.
+  A phone app for Universiti Malaya that spots lights left on in empty rooms, alerts the<br>
+  facility worker on Telegram, and keeps rooms safe with an on-device security camera. No extra hardware needed.
 </p>
 
 ## Project
@@ -36,7 +36,7 @@
 | --- | --- |
 | **Login and user roles** | Email sign-up and sign-in, password reset, and two roles: User and Admin. Admins promote or demote users. |
 | **Occupancy detection (AI)** | On-device YOLO26n counts people on the live camera view and estimates whether the lights are on. |
-| **Energy optimisation** | Auto-off switches a Tapo smart bulb off when the room stays empty, with schedules and a temperature suggestion. |
+| **Energy waste alerts** | When a room stays empty with the lights on, the app alerts the facility worker on Telegram with a photo of the room. |
 | **CCTV face recognition (AI)** | The camera watches for people; InsightFace models recognise registered faces and raise the alarm for strangers. |
 | **Security events and reports** | Event history with photos, video clips and an event report. |
 | **Settings and data sync** | Room name, MQTT publishing, Quick Setup Guide, English and Bahasa Melayu. |
@@ -92,9 +92,17 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 On macOS or Linux, use `sh ./gradlew`. Android Studio creates the ignored `local.properties` file with your SDK path.
 
+## Worker alerts (Telegram)
+
+1. In Telegram, create a bot with **@BotFather** and copy its token.
+2. From the worker's Telegram (or a staff group with the bot added), send the bot any message.
+3. In the app, open **Settings → Worker alerts**, paste the token, tap **Find chat**, then **Save**.
+4. Tap **Test alert** to check. On the ENERGY tab, **Alerts** turns room alerts on or off.
+
+An alert is sent when the camera sees the lights on and nobody in the room for 5 s, followed by a 10 s countdown (short timings for the demo; change `EMPTY_MS` and `COUNTDOWN_MS` in `LightsController`). One alert is sent per empty spell.
+
 ## Optional hardware
 
-- **Tapo smart bulb or plug** (Wi-Fi): lets Auto-off actually switch the lights. Set it up under **Settings → TAPO Smart Home**.
 - **USB temperature and humidity module** (ESP32 with SHT3x): shows room temperature and humidity. Without it, those tiles show `--`.
 
 The app no longer uses the mmWave radar or the gas sensor; the fire alarm has been removed.
@@ -106,7 +114,7 @@ app/src/main/java/com/rewatt/app/
 ├─ MainActivity.kt, ReWattApplication.kt
 ├─ core/         AppGraph (manual dependency injection), LocaleManager
 ├─ data/         AuthRepository (Firebase), telemetry and MQTT repositories, local database
-├─ energy/       LightsController (Auto-off, schedule), Tapo smart plug link
+├─ energy/       LightsController (lights and occupancy monitor), TelegramAlerter
 ├─ perception/   CameraCaptureService, YOLO, live headcount, light estimation
 ├─ security/     IntrusionMonitor, face detection and recognition, alarm, evidence
 ├─ telemetry/    USB temperature and humidity parsing

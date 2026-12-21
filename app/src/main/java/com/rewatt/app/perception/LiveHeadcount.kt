@@ -25,6 +25,15 @@ class LiveHeadcount(
     private val detectorProvider: () -> YoloDetector?,
     private val stateHolder: PerceptionStateHolder,
 ) {
+    /**
+     * A small JPEG of a recent live frame (refreshed every [SNAPSHOT_EVERY_MS]), attached to the worker's
+     * energy alert so they can see the empty room with the lights on. Null until the live view has run.
+     */
+    @Volatile
+    var latestJpeg: ByteArray? = null
+        private set
+    private var lastSnapshotAt = 0L
+
     /** (time, raw count) of recent frames, oldest first. */
     private val recentCounts = ArrayDeque<Pair<Long, Int>>()
 
@@ -42,6 +51,10 @@ class LiveHeadcount(
         val startedAt = SystemClock.elapsedRealtime()
         val people = withContext(Dispatchers.Default) {
             try {
+                if (startedAt - lastSnapshotAt >= SNAPSHOT_EVERY_MS) {
+                    lastSnapshotAt = startedAt
+                    latestJpeg = runCatching { frame.toSmallJpeg(SNAPSHOT_MAX_SIDE, SNAPSHOT_QUALITY) }.getOrNull()
+                }
                 runCatching { detector.detect(frame, gridSize = 1) }.getOrNull()
             } finally {
                 frame.recycle()
@@ -89,5 +102,21 @@ class LiveHeadcount(
 
         /** Only people YOLO is at least this sure of are counted (the model's own cut-off is 0.35). */
         private const val MIN_CONFIDENCE = 0.5f
+
+        /** Alert photo: refreshed this often, at most this many pixels on its long side. */
+        private const val SNAPSHOT_EVERY_MS = 5_000L
+        private const val SNAPSHOT_MAX_SIDE = 960
+        private const val SNAPSHOT_QUALITY = 75
+    }
+}
+
+/** A JPEG copy of this bitmap, scaled down so its long side is at most [maxSide] pixels. */
+private fun Bitmap.toSmallJpeg(maxSide: Int, quality: Int): ByteArray {
+    val scale = minOf(1f, maxSide.toFloat() / maxOf(width, height))
+    val scaled = if (scale < 1f) Bitmap.createScaledBitmap(this, (width * scale).toInt(), (height * scale).toInt(), true) else this
+    return try {
+        java.io.ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+    } finally {
+        if (scaled !== this) scaled.recycle()
     }
 }

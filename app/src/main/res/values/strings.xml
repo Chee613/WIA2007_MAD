@@ -389,16 +389,6 @@
     <string name="setup_sec_phone_confirmed">Phone settings confirmed</string>
     <string name="setup_sec_next_tip">After setup, open the SECURITY tab to register FAMILY faces, then turn on Armed.</string>
     <string name="sec_calibration_line">C(s) = 1 / (1 + e^(−k(s − s0))) · s0 %1$s · k %2$s · FAMILY when C ≥ %3$s</string>
-    <string name="lights_channel">Lights</string>
-    <string name="lights_on_title">Lights ON · %1$s</string>
-    <string name="lights_off_title">Lights OFF · %1$s</string>
-    <string name="lights_reason_camera_on">The camera saw the lights come on.</string>
-    <string name="lights_reason_camera_off">The camera saw the lights go off.</string>
-    <string name="lights_reason_auto_off">The room was empty, so Auto-off switched the lights off.</string>
-    <string name="lights_reason_schedule_on">Your schedule switched the lights on.</string>
-    <string name="lights_reason_schedule_off">Your schedule switched the lights off.</string>
-    <string name="lights_reason_manual_on">You switched the lights on.</string>
-    <string name="lights_reason_manual_off">You switched the lights off.</string>
     <string name="settings_security_header">Security &amp; permissions</string>
     <string name="settings_all_permissions_ok">All permissions allowed</string>
     <string name="settings_tests_header">Tests</string>
