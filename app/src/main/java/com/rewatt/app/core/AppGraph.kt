@@ -5,8 +5,8 @@ import com.rewatt.app.data.AuthRepository
 import com.rewatt.app.data.AppSettings
 import com.rewatt.app.energy.EnergyStateHolder
 import com.rewatt.app.energy.LightsController
-import com.rewatt.app.energy.TelegramAlerter
 import com.rewatt.app.energy.RoomAlerts
+import com.rewatt.app.energy.TelegramAlerter
 import com.rewatt.app.perception.LiveHeadcount
 import com.rewatt.app.perception.LivePreviewHub
 import com.rewatt.app.perception.PerceptionStateHolder
@@ -56,6 +56,14 @@ class AppGraph(context: Context) {
         EnergyStateHolder()
     }
 
+    val securitySettings: SecuritySettings by lazy {
+        SecuritySettings(appContext)
+    }
+
+    val securityStateHolder: SecurityStateHolder by lazy {
+        SecurityStateHolder(initialArmed = securitySettings.armed)
+    }
+
     /** Room lights and occupancy monitor (camera only) with worker alerts; ticked by SensorViewModel. */
     val lightsController: LightsController by lazy {
         LightsController()
@@ -72,14 +80,6 @@ class AppGraph(context: Context) {
     }
 
     // ── CCTV (security camera) ──
-    val securitySettings: SecuritySettings by lazy {
-        SecuritySettings(appContext)
-    }
-
-    val securityStateHolder: SecurityStateHolder by lazy {
-        SecurityStateHolder(initialArmed = securitySettings.armed)
-    }
-
     val familyFaceStore: FamilyFaceStore by lazy {
         FamilyFaceStore(appContext)
     }
