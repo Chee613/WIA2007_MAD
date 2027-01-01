@@ -6,4 +6,5 @@ val installedModules = listOf<String>(
     "M2 Occupancy and Lighting",
     "M3 Alerts",
     "M4 Face Recognition",
+    "M5 Security Events",
 )
