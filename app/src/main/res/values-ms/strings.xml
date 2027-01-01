@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">REWATT</string>
+    <string name="perception_notification_channel">Tangkapan latar belakang</string>
+    <string name="perception_notification_title">REWATT sedang memantau bilik ini</string>
+    <string name="perception_notification_text">Memantau bilik untuk orang dan lampu.</string>
+
+    <!-- Bottom navigation + sub-tabs -->
+
+    <!-- Section headers -->
+
+    <!-- Settings -->
+
+    <!-- Metric card titles -->
+
+
+    <!-- AC/Lights chip states -->
+
+    <!-- AC energy suggestion bullets -->
+
+    <!-- Action / Analytics -->
+
+    <!-- Weekly / daily occupancy -->
+
+    <!-- Class schedule -->
+
+
+    <!-- Setup guide -->
+    <string name="setup_s1_title">1. Benarkan Kamera</string>
+    <string name="setup_s1_body">reWatt menggunakan kamera untuk melihat siapa di dalam bilik.</string>
+    <string name="setup_perm_camera">Kamera</string>
+    <string name="setup_allow_permissions">Benarkan Kebenaran</string>
+    <string name="setup_s2_title">2. Matikan Penjimat Bateri untuk reWatt</string>
+    <string name="setup_s2_body">Matikan penjimat bateri supaya reWatt terus berjalan.</string>
+    <string name="setup_batt_off">Mod penjimat bateri dimatikan — bagus!</string>
+    <string name="setup_batt_on">Mod penjimat bateri hidup — tetapkan ke Mati!</string>
+    <string name="setup_allow_always_on">Buka tetapan penjimat bateri</string>
+    <string name="setup_s3_title">4. Pasang Telefon</string>
+    <string name="setup_s3_body">Letakkan telefon di tempat tinggi, kamera menghadap bilik.</string>
+    <string name="setup_s3_tip1">Pasang pelekap pada paras bahu atau lebih tinggi.</string>
+    <string name="setup_s3_tip2">Pastikan kamera menghadap kawasan tempat duduk.</string>
+    <string name="setup_s3_tip3">Pastikan lensa bersih — tiada pita atau penutup padanya.</string>
+    <string name="setup_s3_tip4">Pasangkan pengecas supaya telefon kekal berkuasa.</string>
+    <string name="setup_s4_title">5. Semak Paparan Kamera</string>
+    <string name="setup_s4_tip1">Keseluruhan bilik patut kelihatan — tiada titik buta.</string>
+    <string name="setup_s4_tip2">Elakkan menghala ke sumber cahaya terang.</string>
+    <string name="setup_s4_tip3">Jika sudut salah, laraskan semula pelekap dan semak lagi.</string>
+    <string name="setup_s5_title">6. Namakan Ruang Anda</string>
+    <string name="setup_s5_body">Namakan bilik yang dipantau telefon ini.</string>
+    <string name="setup_space_name">Nama ruang</string>
+    <string name="setup_space_name_hint">cth. Room1, Ruang tamu, Dewan komuniti</string>
+    <string name="setup_s6_title">7. Anda Sudah Sedia!</string>
+    <string name="setup_s6_body">reWatt kini memantau bilik.</string>
+    <string name="setup_complete">Persediaan selesai</string>
+    <string name="setup_complete_desc">Ketik Selesai untuk mula menggunakan reWatt.</string>
+
+    <!-- Capture tab -->
+
+    <!-- Weather card -->
+
+    <!-- Buttons -->
+
+    <!-- Auth -->
+
+    <!-- NOW-block action labels -->
+
+    <!-- NOW-block action reasons -->
+    <!-- CCTV security camera -->
+    <string name="cctv_channel_intrusion">Amaran pencerobohan</string>
+    <string name="cctv_channel_status">Status CCTV</string>
+    <string name="cctv_alert_title">Amaran penceroboh</string>
+    <string name="cctv_alert_text">Orang tidak dikenali dikesan di %1$s</string>
+    <string name="cctv_alert_heading">AMARAN PENCEROBOH</string>
+    <string name="cctv_alert_reason">Wajah tidak dikenali (tidak diketahui atau bertopeng)</string>
+    <string name="cctv_alert_reason_score">Wajah tidak dikenali · padanan FAMILY terbaik %1$s</string>
+    <string name="cctv_dismiss">Tutup</string>
+    <string name="alarm_active">PENGGERA AKTIF</string>
+    <string name="alarm_started_label">BERMULA</string>
+    <string name="alarm_ringing_label">BERBUNYI</string>
+    <string name="alarm_captured">DIRAKAM</string>
+    <string name="alarm_embedding_stored">Embedding wajah disimpan untuk laporan polis</string>
+    <string name="recording_notice_title">Anda sedang dirakam</string>    <string name="cctv_resume_title">CCTV dijeda</string>
+    <string name="cctv_resume_text">Buka ReWatt untuk menyambung kamera keselamatan.</string>
+    <string name="cctv_deterrent_speech">Anda sedang dirakam</string>
+    <string name="sec_title">Kamera Keselamatan</string>
+    <string name="sec_armed">AKTIF</string>
+    <string name="sec_disarmed">TIDAK AKTIF</string>
+    <string name="sec_arm_desc_disarmed">Aktifkan apabila rumah kosong atau pada waktu malam.</string>
+    <string name="sec_arm_hint_no_faces">Daftar sekurang-kurangnya satu wajah FAMILY dalam Tetapan sebelum mengaktifkan.</string>
+    <string name="sec_result_no_person">Tiada orang</string>
+    <string name="sec_result_no_face">Ada orang, tiada wajah</string>
+    <string name="sec_result_family">FAMILY</string>
+    <string name="sec_result_stranger">ORANG ASING</string>
+    <string name="sec_family_title">Orang berdaftar</string>
+    <string name="sec_family_count">%1$d orang · %2$d foto</string>
+    <string name="sec_register">Daftar seseorang</string>
+    <string name="sec_register_disarm_first">Nyahaktifkan untuk mendaftar wajah</string>
+    <string name="sec_clear_all">Padam semua</string>
+    <string name="sec_strictness">Ketegasan padanan</string>
+    <string name="sec_strictness_desc">Lebih tinggi bermaksud kurang padanan salah tetapi lebih banyak amaran palsu. Lalai 0.40.</string>
+    <string name="sec_test_alarm">Uji penggera penceroboh</string>
+    <string name="sec_storage">Storan: %1$s digunakan daripada 2 GB · disimpan hingga 7 hari</string>
+    <string name="sec_history">Sejarah peristiwa</string>
+    <string name="sec_history_empty">Belum ada peristiwa. Lawatan FAMILY dan pencetus kosong tidak disimpan.</string>
+    <string name="sec_delete">Padam</string>
+    <string name="sec_close">Tutup</string>
+    <string name="sec_clip_part">Klip %1$d</string>
+    <string name="sec_report_title">LAPORAN INSIDEN</string>
+    <string name="sec_report_id">Laporan #%1$s</string>
+    <string name="sec_report_summary">Ringkasan</string>
+    <string name="sec_report_started">Bermula</string>
+    <string name="sec_report_duration">Tempoh</string>
+    <string name="sec_report_result">Keputusan</string>
+    <string name="sec_report_match">Padanan FAMILY terdekat</string>
+    <string name="sec_report_torch">Lampu suluh</string>
+    <string name="sec_report_alarm">Penggera dimatikan</string>
+    <string name="sec_report_evidence">Bukti</string>
+    <string name="sec_report_evidence_value">%1$d klip · %2$d foto · %3$s</string>
+    <string name="sec_report_yes">Ya</string>
+    <string name="sec_report_no">Tidak</string>
+    <string name="sec_report_used">Digunakan</string>
+    <string name="sec_report_not_used">Tidak digunakan</string>
+    <string name="sec_report_not_dismissed">Belum dimatikan</string>
+    <string name="sec_report_in_progress">Sedang berlaku</string>
+    <string name="sec_report_no_evidence">Tiada klip atau foto disimpan untuk peristiwa ini.</string>
+    <string name="sec_report_photo">Foto %1$d</string>
+    <string name="sec_report_delete_title">Padam laporan ini?</string>
+    <string name="sec_report_delete_body">Klip dan fotonya akan dipadam daripada telefon ini.</string>
+    <string name="sec_report_cancel">Batal</string>
+    <string name="sec_perm_fullscreen">Benarkan amaran skrin penuh supaya amaran merah boleh menghidupkan skrin.</string>
+    <string name="sec_perm_camera">Kebenaran kamera diperlukan untuk kamera keselamatan.</string>
+    <string name="sec_perm_mic">Mikrofon tidak dibenarkan — klip tidak akan berbunyi.</string>
+    <string name="sec_perm_fix">Betulkan</string>
+    <string name="sec_perm_battery">Penjimat bateri boleh menjeda kamera. Tetapkan reWatt kepada Tanpa had.</string>
+    <string name="sec_phone_setup_title">Tetapan telefon untuk penggera</string>
+    <string name="sec_phone_setup_body">Sesetengah telefon menyekat aplikasi latar belakang. Dalam tetapan aplikasi reWatt, benarkan:</string>
+    <string name="sec_phone_setup_items">• Tunjuk pada skrin kunci\n• Tetingkap timbul\n• Automula / aktiviti latar belakang\n• Bateri: Tanpa had</string>
+    <string name="sec_phone_setup_brands">Selalunya perlu pada Xiaomi, OPPO, vivo, Huawei, Honor dan Samsung.</string>
+    <string name="sec_phone_setup_open">Buka tetapan</string>
+    <string name="sec_phone_setup_done">Selesai</string>
+    <string name="reg_title">Daftar seseorang</string>
+    <string name="reg_step">Gambar %1$d daripada %2$d</string>
+    <string name="reg_prompt_1">Pandang terus ke kamera</string>
+    <string name="reg_prompt_2">Pusingkan kepala sedikit ke kiri</string>
+    <string name="reg_prompt_3">Pusingkan kepala sedikit ke kanan</string>
+    <string name="reg_prompt_4">Dongakkan dagu sedikit</string>
+    <string name="reg_prompt_5">Tundukkan dagu sedikit</string>
+    <string name="reg_capture">Ambil</string>
+    <string name="reg_checking">Menyemak…</string>
+    <string name="reg_no_face">Tiada wajah dijumpai — ambil semula.</string>
+    <string name="reg_multi">Lebih daripada satu wajah — seorang sahaja pada satu masa.</string>
+    <string name="reg_small">Wajah terlalu kecil — dekatkan diri.</string>
+    <string name="reg_error">Model wajah gagal dimuatkan.</string>
+    <string name="reg_camera_error">Kamera tidak dapat dimulakan. Tutup aplikasi kamera lain dan cuba lagi.</string>
+    <string name="reg_saved">Disimpan ✓</string>
+    <string name="reg_all_done">Orang ini telah didaftarkan.</string>
+    <string name="reg_another">Tambah orang lain</string>
+    <string name="reg_done">Selesai</string>
+    <string name="reg_title_person">Tambah foto: %1$s</string>
+    <string name="reg_name_prompt">Siapakah ini?</string>
+    <string name="reg_name_hint">Nama</string>
+    <string name="reg_next">Seterusnya</string>
+    <string name="reg_gallery">Tambah dari galeri</string>
+    <string name="reg_gallery_result">%1$d daripada %2$d foto ditambah</string>
+    <string name="reg_gallery_skipped">Foto yang dilangkau perlu ada tepat satu wajah yang jelas dan cukup besar.</string>
+    <string name="sec_person_photos">%1$d foto</string>
+    <string name="sec_add_photos">Tambah foto</string>
+    <string name="live_chip">LANGSUNG · %1$.1f fps · %2$d wajah</string>
+    <string name="live_face_checking">Menyemak…</string>
+    <string name="live_face_unknown">TIDAK DIKENALI</string>
+    <string name="live_face_family">Berdaftar</string>
+    <string name="sec_test_check">Uji semakan CCTV</string>
+    <string name="sec_test_check_desc">Mengambil satu foto selepas 5 s dan menjalankan semakan wajah penuh.</string>
+    <string name="sec_test_countdown">Berdiri di hadapan kamera belakang… %1$d</string>
+    <string name="sec_test_counts">%1$d orang · %2$d wajah</string>
+    <string name="sec_test_err_busy">Peristiwa gerakan sedang berlaku — cuba lagi selepas ia tamat.</string>
+    <string name="sec_test_err_camera">Kamera tidak tersedia — tutup skrin kamera lain dan cuba lagi.</string>
+    <string name="sec_test_err_models">Model masih dimuatkan — cuba lagi dalam beberapa saat.</string>
+    <string name="sec_test_err_face">Semakan wajah gagal — sila hantar log kepada pembangun.</string>
+    <string name="setup_sec_title">3. Kebenaran Kamera Keselamatan</string>
+    <string name="setup_sec_body">Diperlukan untuk penggera dan klip video. Langkau jika tidak menggunakan kamera keselamatan.</string>
+    <string name="setup_perm_notifications">Pemberitahuan</string>
+    <string name="setup_perm_microphone">Mikrofon (bunyi klip)</string>
+    <string name="setup_perm_fullscreen">Amaran skrin penuh</string>
+    <string name="setup_perm_background">Berjalan di latar belakang</string>
+    <string name="setup_sec_allow_runtime">Benarkan pemberitahuan &amp; mikrofon</string>
+    <string name="setup_sec_allow_fullscreen">Benarkan amaran skrin penuh</string>
+    <string name="setup_sec_allow_background">Benarkan berjalan di latar belakang</string>
+    <string name="setup_sec_phone_confirmed">Tetapan telefon disahkan</string>
+    <string name="setup_sec_next_tip">Seterusnya: daftar wajah, kemudian aktifkan tab SECURITY.</string>
+    <string name="sec_calibration_line">C(s) = 1 / (1 + e^(−k(s − s0))) · s0 %1$s · k %2$s · FAMILY jika C ≥ %3$s</string>
+    <string name="settings_security_header">Keselamatan &amp; kebenaran</string>
+    <string name="settings_all_permissions_ok">Semua kebenaran dibenarkan</string>
+    <string name="settings_tests_header">Ujian</string>
+</resources>
