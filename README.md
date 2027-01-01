@@ -118,10 +118,6 @@ app/src/main/assets/   yolo26n-416.onnx, face/det_500m.onnx, face/w600k_mbf.onnx
 firestore.rules        Role rules for rewatt_users
 ```
 
-## Origin
-
-Most of the code was imported from [tjh3281/rewatt-node](https://github.com/tjh3281/rewatt-node), with the IoT parts removed for this course. See [CREDITS.md](CREDITS.md) for who wrote what, and [STEPS.md](STEPS.md) for how the modules were added.
-
 ## Model terms
 
 Bundled pretrained models have their own terms. The InsightFace `buffalo_s` weights are for non-commercial research only. Review the
