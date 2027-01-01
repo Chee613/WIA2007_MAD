@@ -24,31 +24,12 @@ serviceAccountKey.json
 scripts/node_modules/
 gradle/gradle-daemon-jvm.properties
 
-# Env & secrets
-.env
-.env*.local
-*.pem
-*.key
-*.cert
-!.env.example
-!.env*.example
-
-# OS & editor metadata
-.vscode/
-.DS_Store
-Thumbs.db
-*.swp
-
-# Internal workspace / agent scratchpads
-.superpowers/
-.gemini/
-.claude/
-
 # Python
 .venv/
 __pycache__/
 *.pyc
 *.pyo
+.env
 history.png
 forecast_day.png
 forecast_week.png

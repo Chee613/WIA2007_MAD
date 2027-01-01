@@ -52,7 +52,20 @@
             </intent-filter>
         </activity>
 
+        <service
+            android:name=".perception.CameraCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone" />
 
+        <activity
+            android:name=".security.IntrusionAlertActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity="com.rewatt.app.intrusion"
+            android:theme="@style/Theme.ReWatt.Alert" />
 
     </application>
 
