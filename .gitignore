@@ -1,0 +1,57 @@
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.keystore
+hs_err_pid*.log
+replay_pid*.log
+functions/node_modules/
+functions/.env
+functions/.secret.local
+
+# Firebase Admin private key — never commit
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+scripts/node_modules/
+gradle/gradle-daemon-jvm.properties
+
+# Env & secrets
+.env
+.env*.local
+*.pem
+*.key
+*.cert
+!.env.example
+!.env*.example
+
+# OS & editor metadata
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Internal workspace / agent scratchpads
+.superpowers/
+.gemini/
+.claude/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+history.png
+forecast_day.png
+forecast_week.png
+
+# Large local video files used for testing (not in git)
+app/src/main/assets/*.mp4

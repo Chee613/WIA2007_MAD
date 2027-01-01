@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ReWatt</string>
+    <string name="perception_notification_channel">Background capture</string>
+    <string name="perception_notification_title">ReWatt is monitoring this room</string>
+    <string name="perception_notification_text">Watching the room for people and lights.</string>
+
+    <!-- Bottom navigation + sub-tabs -->
+
+    <!-- Section headers -->
+
+    <!-- Settings -->
+
+    <!-- Metric card titles -->
+
+
+    <!-- AC/Lights chip states -->
+
+    <!-- AC energy suggestion bullets -->
+
+    <!-- Action / Analytics -->
+
+    <!-- Weekly / daily occupancy -->
+
+    <!-- Class schedule -->
+
+
+    <!-- Setup guide -->
+    <string name="setup_s1_title">1. Allow the Camera</string>
+    <string name="setup_s1_body">reWatt uses the camera to see who is in the room.</string>
+    <string name="setup_perm_camera">Camera</string>
+    <string name="setup_allow_permissions">Allow Permissions</string>
+    <string name="setup_s2_title">2. Turn Off Battery Saver for reWatt</string>
+    <string name="setup_s2_body">Turn off battery saving so reWatt keeps running.</string>
+    <string name="setup_batt_off">Battery Saver is off — good!</string>
+    <string name="setup_batt_on">Battery Saver is on — set it to Off!</string>
+    <string name="setup_allow_always_on">Open Battery Saver settings</string>
+    <string name="setup_s3_title">4. Mount the Phone</string>
+    <string name="setup_s3_body">Place the phone high up, camera facing the room.</string>
+    <string name="setup_s3_tip1">Attach the mount at shoulder height or above.</string>
+    <string name="setup_s3_tip2">Make sure the camera faces the seating area.</string>
+    <string name="setup_s3_tip3">Keep the lens clear — no tape or cover over it.</string>
+    <string name="setup_s3_tip4">Plug in the charger so the phone stays powered.</string>
+    <string name="setup_s4_title">5. Check the Camera View</string>
+    <string name="setup_s4_tip1">The full room should be visible — no blind spots.</string>
+    <string name="setup_s4_tip2">Avoid pointing at bright light sources.</string>
+    <string name="setup_s4_tip3">If the angle is wrong, re-adjust the mount and check again.</string>
+    <string name="setup_s5_title">6. Name Your Space</string>
+    <string name="setup_s5_body">Name the room this phone watches.</string>
+    <string name="setup_space_name">Space name</string>
+    <string name="setup_space_name_hint">e.g. Room1, Living room, Community hall</string>
+    <string name="setup_s6_title">7. You\'re All Set!</string>
+    <string name="setup_s6_body">reWatt is now watching the room.</string>
+    <string name="setup_complete">Setup complete</string>
+    <string name="setup_complete_desc">Tap Done to start using reWatt.</string>
+
+    <!-- Capture tab -->
+
+    <!-- Weather card -->
+
+    <!-- Buttons -->
+
+    <!-- Auth -->
+
+    <!-- NOW-block action labels -->
+
+    <!-- NOW-block action reasons -->
+    <!-- CCTV security camera -->
+    <string name="cctv_channel_intrusion">Intrusion alerts</string>
+    <string name="cctv_channel_status">CCTV status</string>
+    <string name="cctv_alert_title">Intruder alert</string>
+    <string name="cctv_alert_text">Unrecognised person detected in %1$s</string>
+    <string name="cctv_alert_heading">INTRUDER ALERT</string>
+    <string name="cctv_alert_reason">Face not recognised (unknown or masked)</string>
+    <string name="cctv_alert_reason_score">Face not recognised · best FAMILY match %1$s</string>
+    <string name="cctv_dismiss">Dismiss</string>
+    <string name="alarm_active">ALARM ACTIVE</string>
+    <string name="alarm_started_label">STARTED</string>
+    <string name="alarm_ringing_label">RINGING</string>
+    <string name="alarm_captured">CAPTURED</string>
+    <string name="alarm_embedding_stored">Facial embedding stored for police report</string>
+    <string name="recording_notice_title">You are being recorded</string>    <string name="cctv_resume_title">CCTV paused</string>
+    <string name="cctv_resume_text">Open ReWatt to resume the security camera.</string>
+    <string name="cctv_deterrent_speech">You are being recorded</string>
+    <string name="sec_title">Security Camera</string>
+    <string name="sec_armed">ARMED</string>
+    <string name="sec_disarmed">DISARMED</string>
+    <string name="sec_arm_desc_disarmed">Arm it when the house is empty or at night.</string>
+    <string name="sec_arm_hint_no_faces">Register at least one FAMILY face in Settings before arming.</string>
+    <string name="sec_result_no_person">No person</string>
+    <string name="sec_result_no_face">Person, no face</string>
+    <string name="sec_result_family">FAMILY</string>
+    <string name="sec_result_stranger">STRANGER</string>
+    <string name="sec_family_title">Registered people</string>
+    <string name="sec_family_count">%1$d people · %2$d photos</string>
+    <string name="sec_register">Register a person</string>
+    <string name="sec_register_disarm_first">Disarm to register faces</string>
+    <string name="sec_clear_all">Clear all</string>
+    <string name="sec_strictness">Match strictness</string>
+    <string name="sec_strictness_desc">Higher means fewer wrong matches but more false alarms. Default 0.40.</string>
+    <string name="sec_test_alarm">Test intruder alarm</string>
+    <string name="sec_storage">Storage: %1$s used of 2 GB · kept up to 7 days</string>
+    <string name="sec_history">Event history</string>
+    <string name="sec_history_empty">No events yet. FAMILY visits and empty triggers are not kept.</string>
+    <string name="sec_delete">Delete</string>
+    <string name="sec_close">Close</string>
+    <string name="sec_clip_part">Clip %1$d</string>
+    <string name="sec_report_title">INCIDENT REPORT</string>
+    <string name="sec_report_id">Report #%1$s</string>
+    <string name="sec_report_summary">Summary</string>
+    <string name="sec_report_started">Started</string>
+    <string name="sec_report_duration">Duration</string>
+    <string name="sec_report_result">Result</string>
+    <string name="sec_report_match">Closest FAMILY match</string>
+    <string name="sec_report_torch">Torch</string>
+    <string name="sec_report_alarm">Alarm dismissed</string>
+    <string name="sec_report_evidence">Evidence</string>
+    <string name="sec_report_evidence_value">%1$d clip · %2$d photo · %3$s</string>
+    <string name="sec_report_yes">Yes</string>
+    <string name="sec_report_no">No</string>
+    <string name="sec_report_used">Used</string>
+    <string name="sec_report_not_used">Not used</string>
+    <string name="sec_report_not_dismissed">Not dismissed</string>
+    <string name="sec_report_in_progress">In progress</string>
+    <string name="sec_report_no_evidence">No clip or photo was saved for this event.</string>
+    <string name="sec_report_photo">Photo %1$d</string>
+    <string name="sec_report_delete_title">Delete this report?</string>
+    <string name="sec_report_delete_body">Its clips and photos will be removed from this phone.</string>
+    <string name="sec_report_cancel">Cancel</string>
+    <string name="sec_perm_fullscreen">Allow full-screen alerts so the red alert can wake the screen.</string>
+    <string name="sec_perm_camera">Camera permission is needed for the security camera.</string>
+    <string name="sec_perm_mic">Microphone not allowed — clips will have no sound.</string>
+    <string name="sec_perm_fix">Fix</string>
+    <string name="sec_perm_battery">Battery saving may pause the camera. Set reWatt to Unrestricted.</string>
+    <string name="sec_phone_setup_title">Phone settings for the alarm</string>
+    <string name="sec_phone_setup_body">Some phones block background apps. In reWatt\'s app settings, allow:</string>
+    <string name="sec_phone_setup_items">• Show on lock screen\n• Pop-up windows\n• Autostart / background activity\n• Battery: Unrestricted</string>
+    <string name="sec_phone_setup_brands">Often needed on Xiaomi, OPPO, vivo, Huawei, Honor and Samsung.</string>
+    <string name="sec_phone_setup_open">Open settings</string>
+    <string name="sec_phone_setup_done">Done</string>
+    <string name="reg_title">Register a person</string>
+    <string name="reg_step">Shot %1$d of %2$d</string>
+    <string name="reg_prompt_1">Look straight at the camera</string>
+    <string name="reg_prompt_2">Turn your head slightly left</string>
+    <string name="reg_prompt_3">Turn your head slightly right</string>
+    <string name="reg_prompt_4">Tilt your chin slightly up</string>
+    <string name="reg_prompt_5">Tilt your chin slightly down</string>
+    <string name="reg_capture">Capture</string>
+    <string name="reg_checking">Checking…</string>
+    <string name="reg_no_face">No face found — retake.</string>
+    <string name="reg_multi">More than one face — one person at a time.</string>
+    <string name="reg_small">Face too small — move closer.</string>
+    <string name="reg_error">Face models failed to load.</string>
+    <string name="reg_camera_error">The camera couldn\'t start. Close other camera apps and try again.</string>
+    <string name="reg_saved">Saved ✓</string>
+    <string name="reg_all_done">This person is registered.</string>
+    <string name="reg_another">Add another person</string>
+    <string name="reg_done">Done</string>
+    <string name="reg_title_person">Add photos: %1$s</string>
+    <string name="reg_name_prompt">Who is this?</string>
+    <string name="reg_name_hint">Name</string>
+    <string name="reg_next">Next</string>
+    <string name="reg_gallery">Add from gallery</string>
+    <string name="reg_gallery_result">%1$d of %2$d photos added</string>
+    <string name="reg_gallery_skipped">Skipped photos need exactly one clear, large enough face.</string>
+    <string name="sec_person_photos">%1$d photos</string>
+    <string name="sec_add_photos">Add photos</string>
+    <string name="live_chip">LIVE · %1$.1f fps · %2$d faces</string>
+    <string name="live_face_checking">Checking…</string>
+    <string name="live_face_unknown">UNKNOWN</string>
+    <string name="live_face_family">Registered</string>
+    <string name="sec_test_check">Test CCTV check</string>
+    <string name="sec_test_check_desc">Takes one photo after 5 s and runs the full face check.</string>
+    <string name="sec_test_countdown">Stand in front of the back camera… %1$d</string>
+    <string name="sec_test_counts">%1$d person · %2$d face</string>
+    <string name="sec_test_err_busy">A motion event is in progress — try again when it ends.</string>
+    <string name="sec_test_err_camera">Camera unavailable — close other camera screens and try again.</string>
+    <string name="sec_test_err_models">Models are still loading — try again in a few seconds.</string>
+    <string name="sec_test_err_face">Face check failed — please send the logs to the developer.</string>
+    <string name="setup_sec_title">3. Security Camera Permissions</string>
+    <string name="setup_sec_body">Needed for the alarm and video clips. Skip if you won\'t use the security camera.</string>
+    <string name="setup_perm_notifications">Notifications</string>
+    <string name="setup_perm_microphone">Microphone (clip sound)</string>
+    <string name="setup_perm_fullscreen">Full-screen alerts</string>
+    <string name="setup_perm_background">Run in background</string>
+    <string name="setup_sec_allow_runtime">Allow notifications &amp; microphone</string>
+    <string name="setup_sec_allow_fullscreen">Allow full-screen alerts</string>
+    <string name="setup_sec_allow_background">Allow background running</string>
+    <string name="setup_sec_phone_confirmed">Phone settings confirmed</string>
+    <string name="setup_sec_next_tip">Next: register faces, then arm the SECURITY tab.</string>
+    <string name="sec_calibration_line">C(s) = 1 / (1 + e^(−k(s − s0))) · s0 %1$s · k %2$s · FAMILY when C ≥ %3$s</string>
+    <string name="settings_security_header">Security &amp; permissions</string>
+    <string name="settings_all_permissions_ok">All permissions allowed</string>
+    <string name="settings_tests_header">Tests</string>
+</resources>
+
