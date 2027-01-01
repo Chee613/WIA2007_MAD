@@ -3,8 +3,10 @@ package com.rewatt.app
 import android.app.Application
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import com.google.firebase.FirebaseApp
 import com.rewatt.app.core.AppGraph
 import com.rewatt.app.core.LocaleManager
+import com.rewatt.app.security.SirenVolume
 
 class ReWattApplication : Application() {
     lateinit var appGraph: AppGraph
@@ -12,6 +14,8 @@ class ReWattApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        FirebaseApp.initializeApp(this)
+        SirenVolume.init(this)
         appGraph = AppGraph(this)
 
         // Default the app to English until the user explicitly picks a language in Settings,
