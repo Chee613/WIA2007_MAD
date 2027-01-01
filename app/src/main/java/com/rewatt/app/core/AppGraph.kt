@@ -4,6 +4,9 @@ import android.content.Context
 import com.rewatt.app.data.AuthRepository
 import com.rewatt.app.data.AppSettings
 import com.rewatt.app.energy.EnergyStateHolder
+import com.rewatt.app.energy.LightsController
+import com.rewatt.app.energy.RoomAlerts
+import com.rewatt.app.energy.TelegramAlerter
 import com.rewatt.app.perception.LiveHeadcount
 import com.rewatt.app.perception.LivePreviewHub
 import com.rewatt.app.perception.PerceptionStateHolder
@@ -50,5 +53,20 @@ class AppGraph(context: Context) {
 
     val securityStateHolder: SecurityStateHolder by lazy {
         SecurityStateHolder(initialArmed = securitySettings.armed)
+    }
+
+    /** Room lights and occupancy monitor (camera only) with worker alerts; ticked by SensorViewModel. */
+    val lightsController: LightsController by lazy {
+        LightsController()
+    }
+
+    /** Sends energy-waste alerts to the facility worker on Telegram. */
+    val telegramAlerter: TelegramAlerter by lazy {
+        TelegramAlerter(appContext)
+    }
+
+    /** Formatted room alerts (energy waste, intruder, test) to every Telegram subscriber. */
+    val roomAlerts: RoomAlerts by lazy {
+        RoomAlerts(telegramAlerter, lightsController, perceptionStateHolder, securityStateHolder, appSettings, liveHeadcount)
     }
 }

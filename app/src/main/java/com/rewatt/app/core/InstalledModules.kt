@@ -4,4 +4,5 @@ package com.rewatt.app.core
 val installedModules = listOf<String>(
     "M1 Authentication",
     "M2 Occupancy and Lighting",
+    "M3 Alerts",
 )
